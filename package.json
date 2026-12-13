@@ -1,0 +1,29 @@
+{
+  "name": "himo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/server.js",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "frontend:build": "npm --prefix frontend run build",
+    "frontend:preview": "npm --prefix frontend run preview",
+    "build": "npm run frontend:build",
+    "demo": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/demo.js",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/import.js data/2026-08.json",
+    "create-user": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/create-user.js",
+    "list-users": "node --disable-warning=ExperimentalWarning scripts/list-users.js",
+    "reset-password": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/reset-password.js",
+    "set-email": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/set-email.js",
+    "import": "node --disable-warning=ExperimentalWarning scripts/import.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "setup-mail": "node --disable-warning=ExperimentalWarning scripts/setup-mail.js",
+    "test-mail": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/test-mail.js",
+    "encrypt-env": "node --disable-warning=ExperimentalWarning scripts/encrypt-env.js",
+    "security-check": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/security-check.js",
+    "verify-audit": "node --disable-warning=ExperimentalWarning scripts/verify-audit.js"
+  }
+}
