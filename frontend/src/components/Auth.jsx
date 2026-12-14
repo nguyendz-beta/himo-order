@@ -16,6 +16,9 @@ function PasswordInput({ id, name, icon = 'fa-lock', value, onChange, placeholde
         value={value}
         onChange={(event) => onChange(event.target.value)}
         autoComplete={autoComplete}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
         placeholder={placeholder}
       />
       <button type="button" className="eye" aria-label="Hiện/ẩn mật khẩu" onClick={onToggle}>
@@ -184,7 +187,7 @@ export default function Auth({ onAuthenticated, theme = 'dark', onToggleTheme })
             <p className="auth-sub">Nhập email hoặc số điện thoại để tiếp tục</p>
             <form onSubmit={loginSubmit} noValidate>
               <div className="auth-field"><label htmlFor="login-user">Email (Gmail) hoặc số điện thoại</label>
-                <div className="auth-input"><i className="fas fa-user" /><input id="login-user" name="username" value={login.username} onChange={(event) => setLogin({ ...login, username: event.target.value })} autoComplete="username" placeholder="ten@gmail.com hoặc 09xx xxx xxx" /></div>
+                <div className="auth-input"><i className="fas fa-user" /><input id="login-user" name="username" value={login.username} onChange={(event) => setLogin({ ...login, username: event.target.value })} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="ten@gmail.com hoặc 09xx xxx xxx" /></div>
               </div>
               <div className="auth-field"><label htmlFor="login-pass">Mật khẩu <button type="button" className="auth-link small" onClick={() => go('forgot1')}>Quên mật khẩu?</button></label>
                 <PasswordInput id="login-pass" name="password" value={login.password} onChange={(password) => setLogin({ ...login, password })} autoComplete="current-password" placeholder="••••••••" visible={show.login} onToggle={() => setShow({ ...show, login: !show.login })} />
