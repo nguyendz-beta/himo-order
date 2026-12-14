@@ -46,7 +46,7 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     try { window.localStorage.setItem('himo_theme', theme); } catch {}
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#F2EEE4' : '#0E0E10');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#F3F2EF' : '#0E0E10');
   }, [theme]);
 
   const toggleTheme = useCallback(() => {
