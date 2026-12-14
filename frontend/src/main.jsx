@@ -13,6 +13,6 @@ const savedTheme = (() => {
 })();
 document.documentElement.dataset.theme = savedTheme;
 const themeMeta = document.querySelector('meta[name="theme-color"]');
-if (themeMeta) themeMeta.setAttribute('content', savedTheme === 'light' ? '#F6F7F9' : '#0E0E10');
+if (themeMeta) themeMeta.setAttribute('content', savedTheme === 'light' ? '#FCFBF7' : '#0E0E10');
 
 createRoot(document.getElementById('root')).render(<App />);
