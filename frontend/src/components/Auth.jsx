@@ -46,7 +46,7 @@ function PasswordMeter({ value }) {
   ) : null;
 }
 
-export default function Auth({ onAuthenticated }) {
+export default function Auth({ onAuthenticated, theme = 'dark', onToggleTheme }) {
   const [view, setView] = useState('login');
   const [message, setMessage] = useState({ text: '', kind: 'err' });
   const [busy, setBusy] = useState(false);
@@ -158,8 +158,20 @@ export default function Auth({ onAuthenticated }) {
     });
   };
 
+  const isLight = theme === 'light';
   return (
     <div className="login-overlay show">
+      {onToggleTheme && (
+        <button
+          type="button"
+          className="auth-theme-toggle"
+          title={isLight ? 'Chuyển sang chế độ tối' : 'Chuyển sang chế độ sáng'}
+          onClick={onToggleTheme}
+        >
+          <i className={`fas ${isLight ? 'fa-moon' : 'fa-sun'}`} />
+          <span>{isLight ? 'Chế độ tối' : 'Chế độ sáng'}</span>
+        </button>
+      )}
       <div className="auth-card">
         <button type="button" className="auth-logo-btn" title="Tải lại trang đầu" onClick={() => window.location.assign('/')}>
           <img src={himoLogo} alt="HIMO Order" className="auth-logo-img" />

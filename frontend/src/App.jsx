@@ -34,6 +34,24 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [auditRefreshKey, setAuditRefreshKey] = useState(0);
+  const [theme, setTheme] = useState(() => {
+    try {
+      return window.localStorage.getItem('himo_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { window.localStorage.setItem('himo_theme', theme); } catch {}
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#F6F7F9' : '#0E0E10');
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((current) => (current === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   const notify = useCallback((message, icon = 'fa-circle-check') => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -516,7 +534,7 @@ export default function App() {
   const approvalCount = state.changes.waiting_for_me?.length || 0;
 
   if (loading && !state.user) return <div className="react-loading-screen"><img src={himoLogo} alt="HIMO" className="react-loading-logo" /><div><strong>HIMO</strong><span>Đang tải sổ quản lý…</span></div></div>;
-  if (!state.user) return <Auth onAuthenticated={authenticated} />;
+  if (!state.user) return <Auth onAuthenticated={authenticated} theme={theme} onToggleTheme={toggleTheme} />;
   if (error && !state.orders.length) return <div className="react-error-screen"><div className="react-error-card"><img src={himoLogo} alt="HIMO" className="react-loading-logo" /><h1>Không tải được dữ liệu HIMO</h1><p>{error}</p><button type="button" onClick={() => loadData(state.user)}>Thử lại</button></div></div>;
 
   const safeTab = !isOwner && ['dashboard', 'fund', 'profit', 'reports', 'tax', 'transparency', 'accounts'].includes(tab) ? 'orders' : tab;
@@ -534,7 +552,7 @@ export default function App() {
   else content = <TransparencyTab owners={state.owners} settings={state.settings} changes={state.changes} users={state.users} auditRefreshKey={auditRefreshKey} onAction={action} />;
 
   return <>
-    <Layout isOwner={isOwner} tab={safeTab} user={state.user} onTab={(nextTab) => { setTab(nextTab); setMobileOpen(false); }} mobileOpen={mobileOpen} onMenu={() => setMobileOpen((value) => !value)} onProfile={() => setModal({ type: 'profile' })} onPassword={() => setModal({ type: 'password' })} onLogout={logout} onQuickAdd={() => setModal({ type: 'quickAdd' })} onOpenAi={() => setAiOpen((v) => !v)} pendingCount={pendingCount} approvalCount={approvalCount} owners={state.owners}>{content}</Layout>
+    <Layout isOwner={isOwner} tab={safeTab} user={state.user} theme={theme} onToggleTheme={toggleTheme} onTab={(nextTab) => { setTab(nextTab); setMobileOpen(false); }} mobileOpen={mobileOpen} onMenu={() => setMobileOpen((value) => !value)} onProfile={() => setModal({ type: 'profile' })} onPassword={() => setModal({ type: 'password' })} onLogout={logout} onQuickAdd={() => setModal({ type: 'quickAdd' })} onOpenAi={() => setAiOpen((v) => !v)} pendingCount={pendingCount} approvalCount={approvalCount} owners={state.owners}>{content}</Layout>
     <Modals modal={modal} customers={state.customers} products={state.products} categories={state.categories} orders={state.orders} owners={state.owners} users={state.users} user={state.user} isOwner={isOwner} onClose={() => setModal(null)} onOpen={setModal} onSubmit={submitModal} onAction={action} onNotify={notify} onRefresh={refresh} />
     <ConfirmDialog dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
     <AIAssistant isOwner={isOwner} user={state.user} open={aiOpen} setOpen={setAiOpen} />

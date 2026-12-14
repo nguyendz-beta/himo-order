@@ -87,8 +87,9 @@ export function Sidebar({ isOwner, tab, onTab, mobileOpen, onCloseMobile, onLogo
   );
 }
 
-export function Topbar({ tab, user, isOwner, onMenu, onProfile, onPassword, onLogout, onQuickAdd, onOpenAi, totalBadges }) {
+export function Topbar({ tab, user, isOwner, theme, onToggleTheme, onMenu, onProfile, onPassword, onLogout, onQuickAdd, onOpenAi, totalBadges }) {
   const [title, subtitle] = PAGE_META[tab] || PAGE_META.dashboard;
+  const isLight = theme === 'light';
   return (
     <>
       <header className="mobile-appbar" aria-label="Thanh điều hướng nhanh">
@@ -106,6 +107,15 @@ export function Topbar({ tab, user, isOwner, onMenu, onProfile, onPassword, onLo
           </button>
         </div>
         <div className="mobile-appbar-right">
+          <button
+            className="mobile-icon-btn"
+            type="button"
+            aria-label={isLight ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
+            title={isLight ? 'Chế độ tối' : 'Chế độ sáng'}
+            onClick={onToggleTheme}
+          >
+            <i className={`fas ${isLight ? 'fa-moon' : 'fa-sun'}`} />
+          </button>
           <button className="mobile-icon-btn" type="button" aria-label="Thêm nhanh" title="Thêm nhanh" onClick={onQuickAdd}>
             <i className="fas fa-plus" />
           </button>
@@ -140,6 +150,16 @@ export function Topbar({ tab, user, isOwner, onMenu, onProfile, onPassword, onLo
             <i className="fas fa-user-circle" />
             <span>{user.full_name || user.username}</span>
             <span className="role-tag">{isOwner ? 'Chủ shop' : 'Nhân viên'}</span>
+          </button>
+          <button
+            className="btn btn-outline btn-sm theme-toggle-btn"
+            type="button"
+            aria-label={isLight ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
+            title={isLight ? 'Chuyển sang chế độ tối' : 'Chuyển sang chế độ sáng'}
+            onClick={onToggleTheme}
+          >
+            <i className={`fas ${isLight ? 'fa-moon' : 'fa-sun'}`} />
+            <span>{isLight ? 'Tối' : 'Sáng'}</span>
           </button>
           <button className="btn btn-outline btn-sm" type="button" title="Đổi mật khẩu" onClick={onPassword}>
             <i className="fas fa-key" />

@@ -2450,3 +2450,411 @@ input:-webkit-autofill:active {
   caret-color: #F5F5F7 !important;
   transition: background-color 9999s ease-in-out 0s;
 }
+
+/* ===== THEME TOGGLE BUTTONS ===== */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.auth-theme-toggle {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--himo-border);
+  background: var(--himo-surface);
+  color: var(--himo-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.auth-theme-toggle:hover {
+  background: var(--himo-surface-hover);
+  transform: translateY(-1px);
+}
+
+/* =====================================================================
+   LIGHT MODE — Crisp Apple / Linear Light Theme
+   ===================================================================== */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --himo-bg: #F6F7F9;
+  --himo-sidebar: #FFFFFF;
+  --himo-surface: #FFFFFF;
+  --himo-surface-2: #F1F3F7;
+  --himo-surface-hover: #E8ECF2;
+  --himo-surface-active: #DFE5EE;
+  --himo-border: #E2E6EE;
+  --himo-border-subtle: #EDF0F5;
+
+  --himo-primary: #2563EB;
+  --himo-primary-hover: #1D4ED8;
+  --himo-primary-soft: rgba(37, 99, 235, 0.10);
+  --himo-secondary: #059669;
+  --himo-secondary-hover: #047857;
+  --himo-secondary-soft: rgba(5, 150, 105, 0.10);
+
+  --himo-success: #059669;
+  --himo-success-soft: rgba(5, 150, 105, 0.11);
+  --himo-warning: #D97706;
+  --himo-warning-soft: rgba(217, 119, 6, 0.12);
+  --himo-danger: #DC2626;
+  --himo-danger-soft: rgba(220, 38, 38, 0.10);
+  --himo-info: #2563EB;
+  --himo-info-soft: rgba(37, 99, 235, 0.10);
+
+  --himo-vip: #D97706;
+  --himo-vip-soft: rgba(217, 119, 6, 0.12);
+
+  --himo-text-primary: #111318;
+  --himo-text-secondary: #374151;
+  --himo-text-muted: #64748B;
+  --himo-text-disabled: #94A3B8;
+  --himo-text-inverse: #FFFFFF;
+
+  --himo-revenue: #2563EB;
+  --himo-expense: #D97706;
+  --himo-profit: #059669;
+  --himo-loss: #DC2626;
+  --himo-fund: #7C3AED;
+}
+
+:root[data-theme="light"] .card,
+:root[data-theme="light"] .kpi-card,
+:root[data-theme="light"] .mini-card,
+:root[data-theme="light"] .split-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+}
+
+:root[data-theme="light"] .sidebar {
+  box-shadow: 1px 0 0 var(--himo-border);
+}
+
+:root[data-theme="light"] .sidebar nav a.active {
+  background: linear-gradient(180deg, #F1F5F9, #E8EEF6);
+  color: #111318;
+  border-color: #D5DFEC;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+:root[data-theme="light"] .sidebar nav a:hover:not(.active) {
+  background: #F4F6FA;
+  color: #111318;
+}
+
+:root[data-theme="light"] .brand .seal {
+  background: #FFFFFF;
+  border: 1px solid #E2E6EE;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  color: #111318;
+}
+
+:root[data-theme="light"] .btn-gold {
+  background: #111318;
+  border-color: #111318;
+  color: #FFFFFF;
+}
+
+:root[data-theme="light"] .btn-gold:hover {
+  background: #27272A;
+  border-color: #27272A;
+  color: #FFFFFF;
+}
+
+:root[data-theme="light"] .nav-badge {
+  color: #FFFFFF;
+}
+
+/* Light Mode — Auth Screens */
+:root[data-theme="light"] .login-overlay {
+  background:
+    radial-gradient(820px 460px at 82% -8%, rgba(37, 99, 235, 0.08), transparent 60%),
+    radial-gradient(700px 480px at 8% 108%, rgba(5, 150, 105, 0.08), transparent 60%),
+    #F3F5F9;
+}
+
+:root[data-theme="light"] .auth-card {
+  --accent: #059669;
+  background: #FFFFFF;
+  border: 1px solid #E2E6EE;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+:root[data-theme="light"] .auth-logo-btn {
+  border-color: #E2E6EE;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.10);
+}
+
+:root[data-theme="light"] .auth-badge {
+  border-color: #E2E6EE;
+  background: #F1F5F9;
+  color: #334155;
+}
+
+:root[data-theme="light"] .auth-title {
+  color: #111318;
+}
+
+:root[data-theme="light"] .auth-sub,
+:root[data-theme="light"] .auth-field label,
+:root[data-theme="light"] .auth-foot {
+  color: #64748B;
+}
+
+:root[data-theme="light"] .auth-foot {
+  border-top-color: #E2E6EE;
+}
+
+:root[data-theme="light"] .auth-input > i {
+  color: #94A3B8;
+}
+
+:root[data-theme="light"] .auth-input input {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #111318;
+}
+
+:root[data-theme="light"] .auth-input input::placeholder {
+  color: #94A3B8;
+}
+
+:root[data-theme="light"] .auth-input input:focus {
+  background: #FFFFFF;
+  border-color: #2563EB;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+:root[data-theme="light"] .auth-input .eye {
+  color: #64748B;
+}
+
+:root[data-theme="light"] .auth-input .eye:hover {
+  color: #111318;
+}
+
+:root[data-theme="light"] .auth-btn {
+  background: #111318;
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme="light"] .auth-btn:hover {
+  background: #27272A;
+}
+
+:root[data-theme="light"] .auth-link {
+  color: #111318;
+}
+
+:root[data-theme="light"] .auth-link.small {
+  color: #475569;
+}
+
+:root[data-theme="light"] .auth-msg.err {
+  color: #B91C1C;
+  background: #FEF2F2;
+  border-color: #FECACA;
+}
+
+:root[data-theme="light"] .auth-msg.ok {
+  color: #047857;
+  background: #ECFDF5;
+  border-color: #A7F3D0;
+}
+
+:root[data-theme="light"] .auth-theme-toggle {
+  background: #FFFFFF;
+  border-color: #E2E6EE;
+  color: #111318;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+/* Light Mode — Confirm Dialog & Modals */
+:root[data-theme="light"] .modal-backdrop,
+:root[data-theme="light"] .confirm-backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+:root[data-theme="light"] .confirm-dialog {
+  background: #FFFFFF;
+  border-color: #E2E6EE;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+}
+
+:root[data-theme="light"] .confirm-title {
+  color: #111318;
+}
+
+:root[data-theme="light"] .confirm-input {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #111318;
+}
+
+:root[data-theme="light"] .confirm-foot {
+  border-top-color: #E2E6EE;
+}
+
+:root[data-theme="light"] .confirm-btn-danger,
+:root[data-theme="light"] .confirm-btn-warning,
+:root[data-theme="light"] .confirm-btn-primary {
+  color: #FFFFFF;
+}
+
+/* Light Mode — Gemini AI Assistant */
+:root[data-theme="light"] .ai-fab {
+  background: #111318;
+  border-color: #111318;
+  color: #FFFFFF;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+}
+
+:root[data-theme="light"] .ai-panel {
+  background: #FFFFFF;
+  border-color: #E2E6EE;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme="light"] .ai-panel-head {
+  background: #F8FAFC;
+  border-bottom-color: #E2E6EE;
+}
+
+:root[data-theme="light"] .ai-panel-title strong,
+:root[data-theme="light"] .ai-msg.bot {
+  color: #111318;
+}
+
+:root[data-theme="light"] .ai-msg.user {
+  background: #111318;
+  color: #FFFFFF;
+}
+
+:root[data-theme="light"] .ai-msg.bot {
+  background: #F1F5F9;
+  border-color: #E2E8F0;
+}
+
+:root[data-theme="light"] .ai-panel-input {
+  background: #F8FAFC;
+  border-top-color: #E2E6EE;
+}
+
+:root[data-theme="light"] .ai-panel-input input,
+:root[data-theme="light"] .ai-chip,
+:root[data-theme="light"] .ai-session-pill {
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+  color: #111318;
+}
+
+:root[data-theme="light"] .ai-session-pill.active {
+  background: #111318;
+  border-color: #111318;
+  color: #FFFFFF;
+}
+
+:root[data-theme="light"] .ai-parse-box {
+  background: #F8FAFC;
+  border-color: #E2E6EE;
+}
+
+/* Light Mode — Pagination, Toast & Pills */
+:root[data-theme="light"] .pg-btn.active {
+  background: #111318;
+  border-color: #111318;
+  color: #FFFFFF;
+}
+
+:root[data-theme="light"] .toast {
+  background: #111318;
+  color: #FFFFFF;
+  border-color: #27272A;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.20);
+}
+
+/* Light Mode — Mobile UI (iOS Frosted Light) */
+:root[data-theme="light"] .mobile-appbar {
+  background: rgba(255, 255, 255, 0.88);
+  border-bottom-color: #E2E6EE;
+}
+
+:root[data-theme="light"] .mobile-icon-btn {
+  background: #F1F5F9;
+  color: #111318;
+  border-color: #E2E8F0;
+}
+
+:root[data-theme="light"] .mobile-icon-btn:active {
+  background: #E2E8F0;
+}
+
+:root[data-theme="light"] .mobile-dot-badge {
+  border-color: #FFFFFF;
+}
+
+:root[data-theme="light"] .mobile-quick-composer {
+  background: #FFFFFF;
+  border-color: #E2E6EE;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+:root[data-theme="light"] .mqc-avatar {
+  background: #111318;
+  color: #FFFFFF;
+}
+
+:root[data-theme="light"] .mobile-dock {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #E2E6EE;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="light"] .mobile-dock-btn {
+  color: #64748B;
+}
+
+:root[data-theme="light"] .mobile-dock-btn.active {
+  background: #111318;
+  color: #FFFFFF;
+}
+
+:root[data-theme="light"] .mobile-dock-badge {
+  border-color: #FFFFFF;
+}
+
+:root[data-theme="light"] .mobile-order-card,
+:root[data-theme="light"] .mobile-sheet-item {
+  background: #FFFFFF;
+  border-color: #E2E6EE;
+}
+
+:root[data-theme="light"] .mobile-sheet-item strong,
+:root[data-theme="light"] .moc-code {
+  color: #111318;
+}
+
+:root[data-theme="light"] .mobile-sheet-item:active {
+  background: #F1F5F9;
+}
+
+/* Light Mode — Autofill */
+:root[data-theme="light"] input:-webkit-autofill,
+:root[data-theme="light"] input:-webkit-autofill:hover,
+:root[data-theme="light"] input:-webkit-autofill:focus,
+:root[data-theme="light"] input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+  -webkit-text-fill-color: #111318 !important;
+  caret-color: #111318 !important;
+}
