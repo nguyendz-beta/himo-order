@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { compressProductImage, fmtDate, fmtNumber, isClosed, LEG, MIN_PASSWORD, money, parseMoney, PAY_KIND, PAY_METHOD, STATUS, STATUS_BUTTONS, todayISO, TRANSITIONS, WD_KIND } from '../utils.js';
+import { compressProductImage, fmtDate, fmtNumber, fmtTime, isClosed, LEG, MIN_PASSWORD, money, parseMoney, PAY_KIND, PAY_METHOD, STATUS, STATUS_BUTTONS, todayISO, TRANSITIONS, WD_KIND } from '../utils.js';
 import { downloadImportTemplate, extractHimoImportData, parseUploadedFile } from '../xlsxImport.js';
 
 function ModalShell({ children, onClose, wide = false }) {
@@ -373,15 +373,17 @@ function DetailModal({ order, customers, isOwner, onClose, onOpen, onAction, onN
             <div className="flow-step">
               <div className="flow-num">6</div>
               <div>
-                <div className="flow-title">Rút quỹ</div>
+                <div className="flow-title">Quỹ lợi nhuận &amp; lịch sử rút (chỉ rút phần lời)</div>
                 <div className="flow-val">
-                  Đã rút {money(o.withdrawn_amount)} · còn trong quỹ {money(o.fund_remaining)} · rút được ngay {money(o.withdrawable_amount)}
+                  {o.has_cost
+                    ? <>Tổng lời <b>{money(o.profit_pool)}</b> · Đã rút <b>{money(o.withdrawn_amount)}</b> · Rút được hôm nay <b style={{ color: 'var(--himo-profit)' }}>{money(o.withdrawable_amount)}</b>{o.pending_cod_profit > 0 ? <> · Chờ hàng về/COD (đợt 2): <b>{money(o.pending_cod_profit)}</b></> : null}</>
+                    : <>Đã rút {money(o.withdrawn_amount)} · còn trong quỹ {money(o.fund_remaining)} · rút được ngay {money(o.withdrawable_amount)} <span className="chip warn" style={{ marginLeft: 4 }}>Chưa nhập giá vốn</span></>}
                 </div>
                 {withdrawals.length ? (
                   <div className="detail-list">
                     {withdrawals.map((w) => (
                       <div key={w.id}>
-                        {fmtDate(w.withdrawn_on)} · <b>{WD_KIND[w.kind] || w.kind}</b> {money(w.amount)}
+                        {fmtDate(w.withdrawn_on)}{w.created_at ? ` ${fmtTime(w.created_at)}` : ''} · <b>{w.actor_name || 'Chủ shop'}</b> · {w.installment_no ? `Lần #${w.installment_no} · ` : ''}<b>{WD_KIND[w.kind] || w.kind}</b> {money(w.amount)}
                         {w.note ? ` · ${w.note}` : ''}
                       </div>
                     ))}
@@ -1289,7 +1291,7 @@ function ActionModal({ modal, customers, categories, orders, owners, user, onClo
     carrier: '',
     shipped_on: todayISO(),
     amount: order?.withdrawable_amount || '',
-    kind: 'deposit',
+    kind: order ? ((order.withdrawn_amount > 0 || (order.is_fully_paid && order.balance_amount > 0)) ? 'balance' : 'deposit') : 'other',
     withdrawn_on: todayISO(),
     note: modal.customer?.note || '',
     vip: modal.customer?.vip_override == null ? 'auto' : modal.customer.vip_override ? '1' : '0',
@@ -1610,23 +1612,71 @@ function ActionModal({ modal, customers, categories, orders, owners, user, onClo
   }
 
   if (modal.type === 'withdraw') {
+    const isRound2 = order && (order.withdrawn_amount > 0 || (order.is_fully_paid && order.balance_amount > 0));
+    const profitPool = order ? (order.profit_pool ?? Math.max(0, order.total_amount - (order.cost_amount || 0))) : 0;
+    const realizedProfit = order ? (order.realized_profit ?? Math.max(0, Math.min(order.received_amount, order.total_amount) - (order.cost_amount || 0))) : 0;
+    const pendingCod = order ? (order.pending_cod_profit ?? Math.max(0, (order.fund_remaining || 0) - (order.withdrawable_amount || 0))) : 0;
     return (
       <ModalShell onClose={onClose}>
-        <h2>{title}</h2>
+        <h2>{order ? (isRound2 ? 'Rút lợi nhuận đợt 2 (hàng về)' : 'Rút lợi nhuận đợt 1 (lúc cọc)') : title}</h2>
         <div className="modal-sub">
-          {order ? `Đơn ${order.code} · có thể rút ${money(order.withdrawable_amount)}` : 'Rút một khoản không gắn với đơn hàng'}
+          {order
+            ? `Đơn ${order.code} · ${order.customer_name || ''} — Quỹ chỉ cho rút phần LỢI NHUẬN, giữ nguyên tiền vốn mua hàng.`
+            : 'Rút một khoản không gắn đơn hàng. Mọi chủ shop đều thấy chi tiết lần rút theo ngày.'}
         </div>
-        <Field label="Loại rút">
+        {order && (
+          <>
+            {!order.has_cost && (
+              <div className="import-warn-box" style={{ marginTop: 0, marginBottom: 12 }}>
+                <i className="fas fa-triangle-exclamation" /> Đơn này <strong>chưa nhập giá vốn</strong> nên hệ thống chưa tách riêng được tiền vốn và tiền lời.
+                <div style={{ marginTop: 8 }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpen({ type: 'cost', order })}>
+                    <i className="fas fa-coins" />Nhập giá vốn trước
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="wd-breakdown">
+              <div className="wd-b-row"><span>Tổng đơn (Cọc + COD)</span><strong className="num">{money(order.total_amount)}</strong></div>
+              <div className="wd-b-row"><span>Giá vốn mua hàng (giữ lại)</span><strong className="num">{order.has_cost ? `−${money(order.cost_amount)}` : 'Chưa nhập'}</strong></div>
+              <div className="wd-b-row"><span>Tổng lợi nhuận của đơn</span><strong className="num">{money(profitPool)}</strong></div>
+              <div className="wd-b-row"><span>Khách đã trả ({money(order.received_amount)}) − Vốn</span><strong className="num">{money(realizedProfit)}</strong></div>
+              {order.withdrawn_amount > 0 && (
+                <div className="wd-b-row"><span>Đã rút trước đó</span><strong className="num">−{money(order.withdrawn_amount)}</strong></div>
+              )}
+              <div className="wd-b-row highlight">
+                <span>Có thể rút ngay hôm nay</span>
+                <strong className="num">{money(order.withdrawable_amount)}</strong>
+              </div>
+              {pendingCod > 0 && (
+                <div className="wd-b-row wait">
+                  <span>Còn lại chờ hàng về / thu COD (đợt 2)</span>
+                  <strong className="num">{money(pendingCod)}</strong>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        <Field label="Đợt rút">
           <select value={value.kind} onChange={(e) => set('kind', e.target.value)}>
             {Object.entries(WD_KIND).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
           </select>
         </Field>
-        <Field label="Số tiền"><MoneyInput value={value.amount} onChange={(val) => set('amount', val)} placeholder="1.000.000" /></Field>
+        <Field label="Số tiền rút" hint={order ? `Tối đa ${money(order.withdrawable_amount)} (chỉ phần lời đã thu)` : undefined}>
+          <MoneyInput value={value.amount} onChange={(val) => set('amount', val)} placeholder="500.000" />
+        </Field>
         <Field label="Ngày rút"><input type="date" value={value.withdrawn_on} onChange={(e) => set('withdrawn_on', e.target.value)} /></Field>
-        <Field label="Ghi chú"><input value={value.note} onChange={(e) => set('note', e.target.value)} /></Field>
+        <Field label="Ghi chú (hiển thị cho các chủ shop)" hint="VD: Rút lời đợt 1 hôm khách cọc / Rút nốt đợt 2 hàng đã về">
+          <input value={value.note} onChange={(e) => set('note', e.target.value)} placeholder="Ghi rõ lý do hoặc cách chia..." />
+        </Field>
+        <div className="wd-transparency-note">
+          <i className="fas fa-bell" /> Khi lưu, lần rút này sẽ hiện ngay trong <strong>Nhật ký rút quỹ theo ngày</strong> (kèm tên bạn &amp; giờ rút) và tự động gửi email tổng hợp cho chủ shop còn lại.
+        </div>
         <div className="btn-group">
           <button className="btn btn-outline" type="button" onClick={onClose}>Hủy</button>
-          <button className="btn btn-gold" type="button" onClick={() => submit('createWithdrawal')}>Lưu lần rút</button>
+          <button className="btn btn-gold" type="button" disabled={order && order.withdrawable_amount <= 0} onClick={() => submit('createWithdrawal')}>
+            <i className="fas fa-hand-holding-dollar" />Lưu lần rút
+          </button>
         </div>
       </ModalShell>
     );

@@ -33,7 +33,8 @@ const FIELD = {
 const MONEY_FIELDS = new Set(['amount', 'ship_fee', 'deposit_amount', 'balance_amount']);
 const showField = (f, v) => (v === null || v === undefined || v === '' ? '(trống)' : MONEY_FIELDS.has(f) ? money(v) : String(v));
 const changeText = (changes) => Object.entries(changes ?? {}).map(([f, [a, b]]) => `${FIELD[f] ?? f}: ${showField(f, a)} → ${showField(f, b)}`).join('; ');
-const WD_KIND = { deposit: 'rút cọc', balance: 'rút COD', other: 'rút khác' };
+const WD_KIND = { deposit: 'rút lời đợt 1 (lúc cọc)', balance: 'rút lời đợt 2 (hàng về / COD)', other: 'rút quỹ khác' };
+const fmtShortDate = (iso) => (iso && iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso || '?');
 const STATUS = { deposited: 'Đã cọc', ordered: 'Đã order hàng', shipping: 'Đang giao', delivered: 'Đã giao', abandoned: 'Bỏ cọc', cancelled: 'Đã hủy' };
 const via = (d) => (d.approved_by ? ` — chủ ${d.approved_by.name} đã duyệt` : '');
 
@@ -41,7 +42,20 @@ const via = (d) => (d.approved_by ? ` — chủ ${d.approved_by.name} đã duy�
 export function describe(e) {
   const d = parse(e.data); const k = `${e.entity}:${e.action}`;
   switch (k) {
-    case 'fund_withdrawal:create': return `${WD_KIND[d.kind] ?? 'rút quỹ'} ${money(d.amount)}${d.order_code ? ` cho đơn ${d.order_code}` : ' (không gắn đơn)'}${d.note ? ` — ${d.note}` : ''}${via(d)}`;
+    case 'fund_withdrawal:create': {
+      const roundLabel = d.installment_no ? `lần #${d.installment_no}` : null;
+      const custPart = d.customer_name ? ` — ${d.customer_name}` : '';
+      const orderPart = d.order_code ? ` cho đơn ${d.order_code}${custPart}` : ' (không gắn đơn)';
+      const remPart = d.order_profit_remaining != null
+        ? (d.order_profit_remaining > 0
+          ? `, còn ${money(d.order_profit_remaining)} lời trong quỹ${d.order_pending_cod_profit > 0 ? ` (chờ hàng về/COD ${money(d.order_pending_cod_profit)})` : ''}`
+          : ', đã rút đủ phần lời của đơn')
+        : '';
+      const dayPart = d.day_total_withdrawn != null && d.on
+        ? ` | Tổng rút ngày ${fmtShortDate(d.on)}: ${money(d.day_total_withdrawn)} (${d.day_withdrawal_count ?? 1} lần)`
+        : '';
+      return `${WD_KIND[d.kind] ?? 'rút quỹ'} ${money(d.amount)}${orderPart}${roundLabel ? ` [${roundLabel}${remPart}]` : ''}${d.note ? ` — ghi chú: ${d.note}` : ''}${via(d)}${dayPart}`;
+    }
     case 'fund_withdrawal:delete': return `XÓA lần rút quỹ ${money(d.amount)} ngày ${d.on ?? '?'}${d.order_code ? ` (đơn ${d.order_code})` : ''}${d.note ? ` — ${d.note}` : ''}`;
     case 'expense:create': return `thêm khoản chi ${money((d.amount ?? 0) + (d.ship_fee ?? 0))}${d.category ? ` (${d.category})` : ''}${d.description ? ` — ${d.description}` : ''}${d.order_code ? ` · đơn ${d.order_code}` : ''}`;
     case 'expense:update': return `sửa khoản chi #${e.entity_id}${d.order_code ? ` (đơn ${d.order_code})` : ''}: ${changeText(d.changes) || 'không đổi trường nào'}`;
@@ -133,11 +147,38 @@ export function buildNotifications(db, events, when = new Date()) {
     const mine = items.filter((x) => x.e.user_id !== o.id && !(x.e.entity === 'user' && x.e.entity_id === o.id && SELF_SECURITY.has(x.e.action)));
     if (!mine.length) continue;
     const lines = mine.map((x) => `• ${x.e.actor_name}: ${describe(x.e)}\n   (nhật ký #${x.e.id}, mã ${x.e.hash.slice(0, 16)})`);
+    // Nếu có thao tác rút quỹ, đính kèm bảng tổng hợp các lần rút trong ngày đó để các chủ shop nắm rõ ngay
+    const wdDates = [...new Set(mine
+      .filter((x) => x.e.entity === 'fund_withdrawal' && x.e.action === 'create')
+      .map((x) => parse(x.e.data).on)
+      .filter(Boolean))];
+    let dailyBlock = '';
+    if (wdDates.length) {
+      const sections = wdDates.map((day) => {
+        const dayRows = db.prepare(`
+          SELECT w.amount, w.kind, w.note, w.created_at, o.code AS order_code, c.full_name AS customer_name,
+                 COALESCE(NULLIF(u.full_name, ''), u.username, 'Chủ shop') AS actor_name
+          FROM fund_withdrawals w
+          LEFT JOIN orders o ON o.id = w.order_id
+          LEFT JOIN customers c ON c.id = o.customer_id
+          LEFT JOIN users u ON u.id = w.created_by
+          WHERE w.withdrawn_on = ?
+          ORDER BY w.id ASC`).all(day);
+        if (!dayRows.length) return '';
+        const sumDay = dayRows.reduce((s, r) => s + r.amount, 0);
+        const detailLines = dayRows.map((r, idx) => {
+          const timeStr = r.created_at ? new Date(r.created_at.includes('T') ? r.created_at : `${r.created_at.replace(' ', 'T')}Z`).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' }) : '';
+          return `   ${idx + 1}. [${timeStr}] ${r.actor_name} — ${WD_KIND[r.kind] ?? 'rút quỹ'}: ${money(r.amount)}${r.order_code ? ` (${r.order_code}${r.customer_name ? ` · ${r.customer_name}` : ''})` : ' (không gắn đơn)'}${r.note ? ` — ${r.note}` : ''}`;
+        });
+        return `TỔNG HỢP RÚT QUỸ NGÀY ${fmtShortDate(day)} (${dayRows.length} lần · Tổng ${money(sumDay)}):\n${detailLines.join('\n')}`;
+      }).filter(Boolean);
+      if (sections.length) dailyBlock = `\n\n${sections.join('\n\n')}`;
+    }
     const subject = mine.length === 1 ? `[HIMO] ${mine[0].e.actor_name}: ${mine[0].label}` : `[HIMO] ${mine.length} thay đổi quan trọng cần bạn biết`;
     out.push({
       to: o.email, subject,
-      text: `Chào ${o.name},\n\nLúc ${at}, trên HIMO có thay đổi quan trọng do người khác thực hiện:\n\n${lines.join('\n')}\n\n`
-        + `Hai chủ shop luôn nhận thông tin này như nhau. Xem chi tiết và đối chiếu ở tab "Minh bạch" trên HIMO.\n`
+      text: `Chào ${o.name},\n\nLúc ${at}, trên HIMO có thay đổi quan trọng do người khác thực hiện:\n\n${lines.join('\n')}${dailyBlock}\n\n`
+        + `Hai chủ shop luôn nhận thông tin này như nhau. Xem chi tiết và đối chiếu ở tab "Quỹ rút cọc" hoặc "Minh bạch" trên HIMO.\n`
         + `Mã neo nhật ký (hãy giữ email này; nếu nhật ký bị sửa lén về sau, mã sẽ không còn khớp): #${head.id} · ${head.hash}\n\n`
         + `Nếu bạn KHÔNG biết hoặc KHÔNG đồng ý với việc trên, hãy trao đổi ngay với chủ còn lại.\n\nHIMO`,
     });

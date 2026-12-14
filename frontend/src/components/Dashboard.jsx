@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { addDays, fmtDate, isPurchase, monthsElapsedInYear, money, STATUS, todayISO, yearOf } from '../utils.js';
+import { addDays, fmtDate, fmtTime, isPurchase, monthsElapsedInYear, money, STATUS, todayISO, WD_KIND, yearOf } from '../utils.js';
 
 const COLORS = ['var(--himo-primary)', 'var(--himo-secondary)', 'var(--himo-warning)', 'var(--himo-success)'];
 
@@ -300,11 +300,40 @@ export default function Dashboard({ data, orders, expenses, categories, customer
           </div>
         </div>
         <div className="tape-item">
-          <div className="lbl">Còn trong quỹ (tới hiện tại)</div>
+          <div className="lbl">Quỹ lợi nhuận còn lại</div>
           <div className="val num">{money(dashboard.fund?.balance ?? 0)}</div>
-          <div className="sub">Đã rút {money(dashboard.fund?.withdrawn ?? 0)} · {pending.length} đơn chờ rút</div>
+          <div className="sub">Đã rút {money(dashboard.fund?.withdrawn ?? 0)} · {pending.length} đơn rút được hôm nay</div>
         </div>
       </div>
+
+      {dashboard.fund?.today_summary?.count > 0 && (
+        <div className="today-wd-banner">
+          <div className="today-wd-head">
+            <div className="today-wd-title">
+              <i className="fas fa-bell" />
+              <span>
+                Biến động rút quỹ hôm nay ({fmtDate(dashboard.fund.today_summary.date)}):
+                {' '}<strong>{dashboard.fund.today_summary.count} lần · Tổng {money(dashboard.fund.today_summary.total)}</strong>
+              </span>
+            </div>
+            <a href="#fund" className="btn btn-outline btn-sm">
+              <i className="fas fa-vault" />Xem nhật ký quỹ
+            </a>
+          </div>
+          <div className="today-wd-items">
+            {dashboard.fund.today_summary.items.slice(0, 4).map((w) => (
+              <div className="today-wd-chip" key={w.id}>
+                <span>
+                  {w.created_at ? <b>{fmtTime(w.created_at)}</b> : null} <strong>{w.actor_name || 'Chủ shop'}</strong> · {WD_KIND[w.kind] || 'Rút quỹ'}
+                  {w.order_code ? ` (${w.order_code}${w.customer_name ? ` · ${w.customer_name}` : ''})` : ''}
+                  {w.note ? ` — ${w.note}` : ''}
+                </span>
+                <strong className="num">−{money(w.amount)}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="stat-pills">
         {[

@@ -220,7 +220,18 @@ const TRANSITIONS = {
 
 function decorate(o, received, withdrawn, shipmentCount, cost = 0, costCount = 0) {
   const total = o.total_amount;
-  const withdrawable = Math.max(0, Math.min(received, total) - withdrawn);
+  const hasCost = costCount > 0;
+  // Quỹ rút cọc chỉ rút phần LỢI NHUẬN (không rút tiền vốn mua hàng):
+  //   - Tổng quỹ lợi nhuận của đơn = max(0, Tổng đơn - Giá vốn gắn đơn)
+  //   - Lợi nhuận đã về tay hôm nay = max(0, min(Đã thu, Tổng đơn) - Giá vốn)
+  //     VD: đơn 2.000k, vốn 1.000k, khách cọc 1.500k → hôm đó đã lời 500k (rút đợt 1),
+  //     còn 500k COD khi hàng về khách trả nốt → rút tiếp đợt 2 = 500k.
+  //   (Nếu đơn chưa nhập giá vốn thì cost = 0 để tương thích dữ liệu nhập từ Excel cũ.)
+  const profitPool = Math.max(0, total - cost);
+  const realizedProfit = Math.max(0, Math.min(received, total) - cost);
+  const withdrawable = Math.max(0, realizedProfit - withdrawn);
+  const fundRemaining = Math.max(0, profitPool - withdrawn);
+  const pendingCodProfit = Math.max(0, fundRemaining - withdrawable);
   const open = !['cancelled', 'abandoned', 'delivered'].includes(o.status);
   const todo = [];
   if (open && received < total && o.status !== 'deposited') todo.push('collect_payment');
@@ -229,7 +240,6 @@ function decorate(o, received, withdrawn, shipmentCount, cost = 0, costCount = 0
   // Giá vốn của đơn = tổng các khoản chi (gồm ship) GẮN với đơn (expenses.order_id). Đây chính là các dòng trong
   // Bảng chi nên không bao giờ bị tính hai lần. Doanh thu đơn hủy = 0 (khớp báo cáo lợi nhuận tháng).
   const revenue = o.status === 'cancelled' ? 0 : total;
-  const hasCost = costCount > 0;
   return {
     ...o,
     cost_amount: cost,
@@ -241,8 +251,11 @@ function decorate(o, received, withdrawn, shipmentCount, cost = 0, costCount = 0
     withdrawn_amount: withdrawn,
     amount_due: Math.max(0, total - received),
     is_fully_paid: received >= total,
+    profit_pool: profitPool,
+    realized_profit: realizedProfit,
     withdrawable_amount: withdrawable,
-    fund_remaining: total - withdrawn,
+    fund_remaining: fundRemaining,
+    pending_cod_profit: pendingCodProfit,
     deposit_ratio: Math.round((o.deposit_amount / total) * 1000) / 1000,
     todo,
   };
@@ -295,7 +308,7 @@ export function getOrder(db, id) {
     items: db.prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id').all(id),
     payments: db.prepare('SELECT * FROM order_payments WHERE order_id = ? ORDER BY paid_on, id').all(id),
     shipments: db.prepare('SELECT * FROM shipments WHERE order_id = ? ORDER BY id').all(id),
-    withdrawals: db.prepare('SELECT * FROM fund_withdrawals WHERE order_id = ? ORDER BY withdrawn_on, id').all(id),
+    withdrawals: db.prepare(`${WITHDRAWAL_DETAIL_SQL} WHERE w.order_id = ? ORDER BY w.withdrawn_on, w.id`).all(id),
     costs: db.prepare(`${EXPENSE_SQL} WHERE e.order_id = ? ORDER BY e.expense_date, e.id`).all(id),
   };
 }
@@ -497,16 +510,68 @@ export function deleteOrder(db, user, id) {
 }
 
 // ====================== Quỹ ======================
+const fmtVnd = (v) => `${Math.round(Number(v ?? 0)).toLocaleString('vi-VN').replace(/,/g, '.')}vnd`;
+
+const WITHDRAWAL_DETAIL_SQL = `
+  SELECT w.*,
+         o.code AS order_code,
+         c.full_name AS customer_name,
+         o.total_amount AS order_total,
+         COALESCE((SELECT SUM(e.amount + e.ship_fee) FROM expenses e WHERE e.order_id = w.order_id), 0) AS order_cost,
+         COALESCE(NULLIF(u.full_name, ''), u.username, 'Chủ shop') AS actor_name,
+         CASE WHEN w.order_id IS NOT NULL THEN
+           (SELECT COUNT(*) FROM fund_withdrawals w2
+            WHERE w2.order_id = w.order_id
+              AND (w2.withdrawn_on < w.withdrawn_on OR (w2.withdrawn_on = w.withdrawn_on AND w2.id <= w.id)))
+         ELSE NULL END AS installment_no
+  FROM fund_withdrawals w
+  LEFT JOIN orders o ON o.id = w.order_id
+  LEFT JOIN customers c ON c.id = o.customer_id
+  LEFT JOIN users u ON u.id = w.created_by`;
+
 export function fundSummary(db) {
   const s = getSettings(db);
-  const booked = db.prepare(`SELECT COALESCE(SUM(total_amount),0) AS v FROM orders WHERE status <> 'cancelled'`).get().v;
+  const agg = db.prepare(`
+    SELECT COALESCE(SUM(o.total_amount), 0) AS gross,
+           COALESCE(SUM(COALESCE(ec.cost, 0)), 0) AS cost,
+           COALESCE(SUM(MAX(0, o.total_amount - COALESCE(ec.cost, 0))), 0) AS booked
+    FROM orders o
+    LEFT JOIN (SELECT order_id, SUM(amount + ship_fee) AS cost FROM expenses WHERE order_id IS NOT NULL GROUP BY order_id) ec
+           ON ec.order_id = o.id
+    WHERE o.status <> 'cancelled'`).get();
   const withdrawn = db.prepare('SELECT COALESCE(SUM(amount),0) AS v FROM fund_withdrawals').get().v;
   const unassigned = db.prepare('SELECT COALESCE(SUM(amount),0) AS v FROM fund_withdrawals WHERE order_id IS NULL').get().v;
+  const by_period = db.prepare(`
+    SELECT o.period,
+           COALESCE(SUM(MAX(0, o.total_amount - COALESCE(ec.cost, 0))), 0) AS booked,
+           COALESCE(SUM(COALESCE(wd.withdrawn, 0)), 0) AS withdrawn,
+           COALESCE(SUM(MAX(0, o.total_amount - COALESCE(ec.cost, 0)) - COALESCE(wd.withdrawn, 0)), 0) AS remaining
+    FROM orders o
+    LEFT JOIN (SELECT order_id, SUM(amount + ship_fee) AS cost FROM expenses WHERE order_id IS NOT NULL GROUP BY order_id) ec
+           ON ec.order_id = o.id
+    LEFT JOIN (SELECT order_id, SUM(amount) AS withdrawn FROM fund_withdrawals WHERE order_id IS NOT NULL GROUP BY order_id) wd
+           ON wd.order_id = o.id
+    WHERE o.status <> 'cancelled'
+    GROUP BY o.period
+    ORDER BY o.period`).all();
+  const todayDate = today();
+  const todayItems = db.prepare(`${WITHDRAWAL_DETAIL_SQL} WHERE w.withdrawn_on = ? ORDER BY w.id DESC`).all(todayDate);
+  const todayTotal = todayItems.reduce((sum, item) => sum + item.amount, 0);
   return {
     opening_balance: s.fund_opening_balance,
-    booked, withdrawn, unassigned_withdrawn: unassigned,
-    balance: s.fund_opening_balance + booked - withdrawn,
-    by_period: db.prepare('SELECT * FROM v_fund_by_period ORDER BY period').all(),
+    booked: agg.booked,
+    booked_gross: agg.gross,
+    booked_cost: agg.cost,
+    withdrawn,
+    unassigned_withdrawn: unassigned,
+    balance: s.fund_opening_balance + agg.booked - withdrawn,
+    by_period,
+    today_summary: {
+      date: todayDate,
+      count: todayItems.length,
+      total: todayTotal,
+      items: todayItems,
+    },
   };
 }
 export function fundPending(db) {
@@ -519,8 +584,7 @@ export function listWithdrawals(db, { period, order_id, limit = 100, offset = 0 
   if (period) { where.push('substr(w.withdrawn_on,1,7) = ?'); args.push(periodStr(period)); }
   if (order_id) { where.push('w.order_id = ?'); args.push(Number(order_id)); }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
-  return db.prepare(`SELECT w.*, o.code AS order_code FROM fund_withdrawals w LEFT JOIN orders o ON o.id = w.order_id
-    ${w} ORDER BY w.withdrawn_on DESC, w.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
+  return db.prepare(`${WITHDRAWAL_DETAIL_SQL} ${w} ORDER BY w.withdrawn_on DESC, w.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
 }
 // Kiểm tra một lần rút quỹ (dùng cả khi rút ngay lẫn khi gửi đề nghị chờ chủ kia duyệt, và kiểm tra lại lúc duyệt)
 export function checkWithdrawal(db, b) {
@@ -532,9 +596,16 @@ export function checkWithdrawal(db, b) {
     const o = getOrder(db, Number(b.order_id));
     orderId = o.id;
     if (o.status === 'cancelled') throw conflict('Đơn đã hủy');
-    if (amount > o.fund_remaining) throw bad(`Rút vượt phần còn lại trong quỹ của đơn (${o.fund_remaining}đ)`);
-    if (s.enforce_received_before_withdraw && amount > o.withdrawable_amount)
-      throw bad(`Khách mới thanh toán ${o.received_amount}đ, chỉ rút được tối đa ${o.withdrawable_amount}đ`, { withdrawable: o.withdrawable_amount });
+    if (amount > o.fund_remaining) {
+      throw bad(o.has_cost
+        ? `Rút vượt phần lợi nhuận còn lại của đơn (${fmtVnd(o.fund_remaining)}) — quỹ chỉ cho rút tiền lời, không rút tiền vốn (${fmtVnd(o.cost_amount)})`
+        : `Rút vượt phần còn lại trong quỹ của đơn (${fmtVnd(o.fund_remaining)})`);
+    }
+    if (s.enforce_received_before_withdraw && amount > o.withdrawable_amount) {
+      throw bad(o.has_cost
+        ? `Khách mới thanh toán ${fmtVnd(o.received_amount)} (trừ giá vốn ${fmtVnd(o.cost_amount)} → lời đã thu ${fmtVnd(o.realized_profit)}, đã rút ${fmtVnd(o.withdrawn_amount)}). Chỉ rút được tối đa ${fmtVnd(o.withdrawable_amount)} hôm nay${o.pending_cod_profit > 0 ? `; còn ${fmtVnd(o.pending_cod_profit)} chờ hàng về thu COD để rút đợt tiếp theo` : ''}`
+        : `Khách mới thanh toán ${fmtVnd(o.received_amount)}, chỉ rút được tối đa ${fmtVnd(o.withdrawable_amount)}`, { withdrawable: o.withdrawable_amount });
+    }
   }
   return { amount, on, orderId, kind: oneOf(b.kind ?? 'deposit', ['deposit', 'balance', 'other'], 'kind'), note: n(str(b.note, 'note')) };
 }
@@ -543,8 +614,30 @@ export function createWithdrawal(db, user, b, meta = {}) {
     const w = checkWithdrawal(db, b);
     const r = db.prepare('INSERT INTO fund_withdrawals(withdrawn_on, order_id, kind, amount, note, created_by) VALUES (?,?,?,?,?,?)').run(
       w.on, n(w.orderId), w.kind, w.amount, w.note, n(user?.id));
-    audit(db, user, 'fund_withdrawal', r.lastInsertRowid, 'create', { amount: w.amount, kind: w.kind, order_id: w.orderId, order_code: orderCode(db, w.orderId), on: w.on, note: w.note, ...meta });
-    return db.prepare('SELECT * FROM fund_withdrawals WHERE id = ?').get(Number(r.lastInsertRowid));
+    const newId = Number(r.lastInsertRowid);
+    const created = db.prepare(`${WITHDRAWAL_DETAIL_SQL} WHERE w.id = ?`).get(newId);
+    const orderAfter = w.orderId != null ? getOrder(db, w.orderId) : null;
+    const dayStats = db.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total FROM fund_withdrawals WHERE withdrawn_on = ?').get(w.on);
+    audit(db, user, 'fund_withdrawal', newId, 'create', {
+      amount: w.amount,
+      kind: w.kind,
+      order_id: w.orderId,
+      order_code: created?.order_code ?? orderCode(db, w.orderId),
+      customer_name: created?.customer_name ?? null,
+      installment_no: created?.installment_no ?? null,
+      order_total: orderAfter?.total_amount ?? null,
+      order_cost: orderAfter?.has_cost ? orderAfter.cost_amount : null,
+      order_profit: orderAfter?.has_cost ? orderAfter.profit_pool : null,
+      order_withdrawn_after: orderAfter?.withdrawn_amount ?? null,
+      order_profit_remaining: orderAfter?.fund_remaining ?? null,
+      order_pending_cod_profit: orderAfter?.pending_cod_profit ?? null,
+      day_total_withdrawn: dayStats.total,
+      day_withdrawal_count: dayStats.cnt,
+      on: w.on,
+      note: w.note,
+      ...meta,
+    });
+    return created;
   });
 }
 export function deleteWithdrawal(db, user, id) {

@@ -35,6 +35,17 @@ export const fmtDateTime = (value) => {
   });
 };
 
+export const fmtTime = (value) => {
+  if (!value) return '';
+  const d = new Date(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
 export const todayISO = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Ho_Chi_Minh',
 }).format(new Date());
@@ -124,9 +135,9 @@ export const LEG = {
 };
 
 export const WD_KIND = {
-  deposit: 'Rút cọc',
-  balance: 'Rút COD',
-  other: 'Rút khác',
+  deposit: 'Rút lời đợt 1 (lúc cọc)',
+  balance: 'Rút lời đợt 2 (hàng về / COD)',
+  other: 'Rút quỹ khác',
 };
 
 export const isClosed = (order) => order?.status === 'cancelled' || order?.status === 'abandoned';
