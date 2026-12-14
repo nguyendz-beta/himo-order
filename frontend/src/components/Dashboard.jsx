@@ -296,7 +296,7 @@ export default function Dashboard({ data, orders, expenses, categories, customer
           <div className="lbl">Lợi nhuận — {scopeLabel}</div>
           <div className="val num">{money(kpi.profit)}</div>
           <div className={`sub ${kpi.profit < 0 ? 'warn' : ''}`}>
-            Biên {kpi.margin_pct}%{kpi.split.length ? ` · ${kpi.split.map((split) => `${split.name} ${money(split.amount)}`).join(' · ')}` : ''}
+            Biên {kpi.margin_pct}%{(kpi.split || []).length ? ` · ${(kpi.split || []).map((split) => `${split.name} ${money(split.amount)}`).join(' · ')}` : ''}
           </div>
         </div>
         <div className="tape-item">
@@ -332,7 +332,7 @@ export default function Dashboard({ data, orders, expenses, categories, customer
             <svg width="120" height="120" viewBox="0 0 42 42">
               {(() => {
                 let offset = 25;
-                return kpi.split.map((split, index) => {
+                return (kpi.split || []).map((split, index) => {
                   const length = split.share_bp / 100;
                   const current = <circle key={split.name} cx="21" cy="21" r="15.9" fill="transparent" stroke={COLORS[index % COLORS.length]} strokeWidth="6" strokeDasharray={`${length} ${100 - length}`} strokeDashoffset={offset} />;
                   offset -= length;
@@ -341,7 +341,7 @@ export default function Dashboard({ data, orders, expenses, categories, customer
               })()}
             </svg>
             <div className="donut-legend">
-              {kpi.split.map((split, index) => (
+              {(kpi.split || []).map((split, index) => (
                 <div className="legend-row" key={split.name}>
                   <span><span className="dot" style={{ background: COLORS[index % COLORS.length] }} />{split.name} ({split.share_bp / 100}%)</span>
                   <span className="amt num">{money(split.amount)}</span>
@@ -413,11 +413,11 @@ export default function Dashboard({ data, orders, expenses, categories, customer
         <DashboardCard title="Đơn hàng gần đây" subtitle="5 đơn hàng mới nhất, không phân biệt kỳ">
           <div>
             {dashboard.recent_orders?.length ? dashboard.recent_orders.slice(0, 5).map((order) => {
-              const status = STATUS[order.status];
+              const status = STATUS[order.status] || STATUS.deposited;
               const customer = customers.find((item) => item.id === order.customer_id);
               return (
                 <div className="recent-order-row" key={order.id}>
-                  <div className="ro-id" style={{ fontSize: 10 }}>{order.code.slice(-3)}</div>
+                  <div className="ro-id" style={{ fontSize: 10 }}>{String(order.code || '').slice(-3)}</div>
                   <div className="ro-info">
                     <div className="ro-name">{order.customer_name}<VipBadge visible={customer?.is_vip} threshold={threshold} /></div>
                     <div className="ro-sub">{fmtDate(order.order_date)} <span className={`stamp ${status.cls}`} style={{ padding: '2px 8px', fontSize: 10.5 }}>{status.label}</span></div>
