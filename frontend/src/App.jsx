@@ -71,7 +71,7 @@ export default function App() {
       const categories = categoriesResult.data || [];
       const years = availableYears(orders, expenses);
       const currentYear = new Date().getFullYear().toString();
-      const nextYear = preferredYear && years.includes(preferredYear) ? preferredYear : (years.includes(currentYear) ? currentYear : years.at(-1));
+      const nextYear = preferredYear && years.includes(preferredYear) ? preferredYear : (years.includes(currentYear) ? currentYear : years[years.length - 1]);
       const next = { ...EMPTY_STATE, user: currentUser, customers, orders, expenses, products, categories };
 
       if (currentUser.role === 'owner') {

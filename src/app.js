@@ -481,8 +481,9 @@ export function createApp(db, { corsOrigin = process.env.CORS_ORIGIN, staticDir 
     if (st.isDirectory()) { file = path.join(file, 'index.html'); try { st = fs.statSync(file); } catch { return false; } }
     const type = MIME[path.extname(file).toLowerCase()];
     if (!type) return false;
+    const isHtml = path.extname(file).toLowerCase() === '.html';
     res.writeHead(200, {
-      'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache',
+      'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': isHtml ? 'no-store, no-cache, must-revalidate' : 'public, max-age=31536000, immutable',
       'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': CSP,
       ...(isHttps(req) ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
     });

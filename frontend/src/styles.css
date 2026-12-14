@@ -1899,6 +1899,7 @@ table.scroll-wrap tfoot {
 @media (max-width: 640px) {
   .ledger-tape {
     display: flex !important;
+    flex-wrap: nowrap !important;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     gap: 10px;
@@ -1906,6 +1907,7 @@ table.scroll-wrap tfoot {
     margin-inline: -16px;
     padding-inline: 16px;
     scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
   }
 
   .ledger-tape::-webkit-scrollbar {
@@ -3526,6 +3528,10 @@ input:-webkit-autofill:active {
 
 /* ===== MOBILE PRECISION OVERRIDES (<= 920px & <= 640px) ===== */
 @media (max-width: 920px) {
+  body {
+    display: block;
+  }
+
   .mobile-appbar {
     gap: 8px;
     padding: calc(10px + env(safe-area-inset-top)) 14px 10px;

@@ -97,10 +97,6 @@ export default function Dashboard({ data, orders, expenses, categories, customer
     }));
   }, [expenses, today]);
 
-  if (!dashboard) {
-    return <section className="section active"><div className="panel"><div className="empty-note">Đang tải dữ liệu tổng quan…</div></div></section>;
-  }
-
   const periodKey = `${selectedYear}-${selectedMonth}`;
   const scopeLabel = scope === 'year'
     ? `Năm ${selectedYear}`
@@ -108,7 +104,7 @@ export default function Dashboard({ data, orders, expenses, categories, customer
       ? `Tháng ${Number(selectedMonth)}/${selectedYear}`
       : (selectedDate === today ? `Hôm nay (${fmtDate(selectedDate)})` : `Ngày ${fmtDate(selectedDate)}`);
 
-  // Lọc đơn & chi phí theo chế độ Ngày / Tháng / Năm
+  // Lọc đơn & chi phí theo chế độ Ngày / Tháng / Năm (khai báo trước mọi lệnh return để không vi phạm Rules of Hooks)
   const scopedOrders = useMemo(() => {
     if (scope === 'year') return orders.filter((o) => yearOf(o.period) === selectedYear);
     if (scope === 'month') return orders.filter((o) => (o.period || o.order_date?.slice(0, 7)) === periodKey);
@@ -120,6 +116,10 @@ export default function Dashboard({ data, orders, expenses, categories, customer
     if (scope === 'month') return expenses.filter((e) => (e.period || e.expense_date?.slice(0, 7)) === periodKey);
     return expenses.filter((e) => e.expense_date === selectedDate);
   }, [expenses, scope, selectedYear, periodKey, selectedDate]);
+
+  if (!dashboard) {
+    return <section className="section active"><div className="panel"><div className="empty-note">Đang tải dữ liệu tổng quan…</div></div></section>;
+  }
 
   const liveOrders = scopedOrders.filter((o) => o.status !== 'cancelled');
   const pendingWithdraw = liveOrders.filter((o) => o.todo?.includes('withdraw_fund')).length;
@@ -203,7 +203,7 @@ export default function Dashboard({ data, orders, expenses, categories, customer
   // Biểu đồ trái thích ứng theo chế độ Năm / Tháng / Ngày
   let primaryChartTitle = 'Doanh thu theo tháng';
   let primaryChartSub = 'Doanh thu (tổng giá trị đơn) của năm đã chọn, nhóm theo kỳ kế toán (tờ tháng)';
-  let primaryChartItems = dashboard.months
+  let primaryChartItems = (dashboard.months || [])
     .map((m, index) => ({ m, index }))
     .filter(({ m, index }) => index + 1 <= monthsElapsedInYear(selectedYear) || m.order_count > 0 || m.expense_total > 0)
     .map(({ m, index }) => ({ label: `T${index + 1}`, value: m.revenue }));
@@ -301,8 +301,8 @@ export default function Dashboard({ data, orders, expenses, categories, customer
         </div>
         <div className="tape-item">
           <div className="lbl">Còn trong quỹ (tới hiện tại)</div>
-          <div className="val num">{money(dashboard.fund.balance)}</div>
-          <div className="sub">Đã rút {money(dashboard.fund.withdrawn)} · {pending.length} đơn chờ rút</div>
+          <div className="val num">{money(dashboard.fund?.balance ?? 0)}</div>
+          <div className="sub">Đã rút {money(dashboard.fund?.withdrawn ?? 0)} · {pending.length} đơn chờ rút</div>
         </div>
       </div>
 
