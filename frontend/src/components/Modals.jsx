@@ -955,7 +955,7 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
       >
         <input
           type="file"
-          accept=".xlsx,.csv,.tsv,.json"
+          accept=".xlsx,.csv,.tsv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/plain,application/json"
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0];
