@@ -1488,7 +1488,6 @@ table.scroll-wrap tfoot {
   color: var(--himo-text-primary);
   font-family: inherit;
   font-size: 13.5px;
-  color-scheme: dark;
 }
 
 .report-presets {
@@ -3100,4 +3099,785 @@ input:-webkit-autofill:active {
 :root[data-theme="light"] .ai-fab:hover {
   border-color: #EAB308;
   box-shadow: 0 12px 30px rgba(180, 128, 12, 0.26);
+}
+
+/* =====================================================================
+   PAGE-BY-PAGE MOBILE UX & LIGHT/DARK COMPLETENESS (Pages 1–7)
+   ===================================================================== */
+
+/* Shared Fund KPI Grid & Hero (Desktop + Mobile) */
+.fund-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.fund-kpi-card {
+  background: var(--himo-surface);
+  border: 1px solid var(--himo-border);
+  border-radius: var(--radius-m);
+  padding: 15px 16px;
+}
+
+.fund-kpi-lbl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--himo-text-muted);
+  margin-bottom: 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fund-kpi-val {
+  font-family: 'Be Vietnam Pro', 'Inter', sans-serif;
+  letter-spacing: -0.02em;
+  font-size: clamp(16px, 2vw, 19px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.fund-kpi-sub {
+  font-size: 11px;
+  color: var(--himo-text-muted);
+  margin-top: 5px;
+}
+
+.fund-hero-panel {
+  padding: 20px;
+}
+
+.fund-hero-bal {
+  font-size: clamp(24px, 4vw, 32px);
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+/* Semantic chips for Mobile Cards */
+.chip.profit {
+  background: var(--himo-success-soft);
+  color: var(--himo-profit);
+  border-color: rgba(5, 150, 105, 0.28);
+}
+
+.chip.danger {
+  background: var(--himo-danger-soft);
+  color: var(--himo-danger);
+  border-color: rgba(220, 38, 38, 0.28);
+}
+
+/* Native Mobile Data Cards (hidden on desktop, active on phones <= 640px) */
+.mobile-data-cards {
+  display: none;
+}
+
+.mcard {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--himo-border);
+  background: var(--himo-surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.mcard.tappable {
+  cursor: pointer;
+}
+
+.mcard.tappable:active {
+  transform: scale(0.99);
+  background: var(--himo-surface-hover);
+}
+
+.mcard.warn-border {
+  border-color: rgba(217, 119, 6, 0.45);
+}
+
+.mcard-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mcard-title {
+  font-family: 'Be Vietnam Pro', 'Inter', sans-serif;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--himo-text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  line-height: 1.3;
+}
+
+.mcard-amt {
+  font-family: 'Be Vietnam Pro', 'Inter', sans-serif;
+  letter-spacing: -0.02em;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--himo-text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mcard-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--himo-text-muted);
+}
+
+.mcard-meta i {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.mcard-tel {
+  color: var(--himo-primary);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mcard-desc {
+  font-size: 12.5px;
+  color: var(--himo-text-secondary);
+  line-height: 1.48;
+  word-break: break-word;
+}
+
+.mcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--himo-border-subtle);
+}
+
+.mcard-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mcard-prod-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mcard-thumb {
+  width: 58px !important;
+  height: 58px !important;
+  border-radius: 11px !important;
+  flex-shrink: 0;
+}
+
+.mcard-prod-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mcard-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.moc-total {
+  font-family: 'Be Vietnam Pro', 'Inter', sans-serif;
+  letter-spacing: -0.02em;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--himo-text-primary);
+}
+
+.moc-profit {
+  font-weight: 700;
+  font-size: 12px;
+}
+
+/* ===== LIGHT MODE COMPLETENESS FIXES (Caught in Page-by-Page Audit) ===== */
+:root[data-theme="light"] .mobile-brand-name {
+  color: #26231F;
+}
+
+:root[data-theme="light"] .sidebar-mobile-logout {
+  border-color: #FECACA;
+  background: #FEF2F2;
+  color: #DC2626;
+}
+
+:root[data-theme="light"] .sheet-handle {
+  background: rgba(38, 35, 31, 0.20);
+}
+
+:root[data-theme="light"] .quick-add-item {
+  background: #FCFBF7;
+  border-color: #EAE3D2;
+}
+
+:root[data-theme="light"] .quick-add-item.primary {
+  background: linear-gradient(180deg, #FFFBEF, #FFF4C2);
+  border-color: #EED46C;
+}
+
+:root[data-theme="light"] .quick-add-item strong {
+  color: #26231F;
+}
+
+:root[data-theme="light"] .quick-add-item .qa-ico {
+  background: #FFF6C2;
+  color: #854D0E;
+}
+
+:root[data-theme="light"] .quick-add-item .qa-ico.warn {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+:root[data-theme="light"] .quick-add-item .qa-ico.info {
+  background: #DBEAFE;
+  color: #1D4ED8;
+}
+
+:root[data-theme="light"] .quick-add-item .qa-ico.fund {
+  background: #EDE9FE;
+  color: #6D28D9;
+}
+
+/* ConfirmDialog exact classes in Light Mode */
+:root[data-theme="light"] .confirm-overlay {
+  background: rgba(38, 35, 31, 0.44);
+}
+
+:root[data-theme="light"] .confirm-card {
+  background: #FFFFFF;
+  border-color: #EAE3D2;
+  box-shadow: 0 24px 64px rgba(72, 58, 28, 0.20);
+}
+
+:root[data-theme="light"] .confirm-title {
+  color: #26231F;
+}
+
+:root[data-theme="light"] .confirm-desc {
+  color: #5C554B;
+}
+
+:root[data-theme="light"] .confirm-highlight {
+  background: #FAF7EE;
+  border-color: #E7DFC8;
+  color: #26231F;
+}
+
+:root[data-theme="light"] .confirm-actions {
+  border-top-color: #EFE9DA;
+}
+
+/* Pagination exact classes (.pager-btn) in Light Mode */
+:root[data-theme="light"] .pager-bar {
+  background: #FAF7EE;
+  border-top-color: #EAE3D2;
+}
+
+:root[data-theme="light"] .pager-btn {
+  background: #FFFFFF;
+  border-color: #E2DAC6;
+  color: #4A453D;
+}
+
+:root[data-theme="light"] .pager-btn:hover:not(:disabled) {
+  background: #F7F4EA;
+  color: #26231F;
+  border-color: #D5C9AE;
+}
+
+:root[data-theme="light"] .pager-btn.active {
+  background: linear-gradient(180deg, #FFF7CC, #FDEFA8);
+  border-color: #EED46C;
+  color: #26231F;
+  font-weight: 700;
+}
+
+/* Mobile Order & Data Cards (.moc-card & .mcard) in Light Mode */
+:root[data-theme="light"] .moc-card,
+:root[data-theme="light"] .mcard {
+  background: #FFFFFF;
+  border-color: #EAE3D2;
+  box-shadow: 0 1px 3px rgba(72, 58, 28, 0.04), 0 4px 12px rgba(72, 58, 28, 0.04);
+}
+
+:root[data-theme="light"] .moc-card:active,
+:root[data-theme="light"] .mcard.tappable:active {
+  background: #FDFBF3;
+  border-color: #DFD2B0;
+}
+
+:root[data-theme="light"] .moc-code {
+  color: #854D0E;
+  background: #FFF6C4;
+  border: 1px solid #F3DC78;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
+/* AI Assistant exact classes in Light Mode */
+:root[data-theme="light"] .ai-msg.user .ai-msg-bubble {
+  background: #2B2824;
+  color: #FFFDF7;
+}
+
+:root[data-theme="light"] .ai-msg.ai .ai-msg-bubble {
+  background: #F7F4EA;
+  border-color: #EAE3D2;
+  color: #26231F;
+}
+
+:root[data-theme="light"] .ai-msg.error .ai-msg-bubble {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #B91C1C;
+}
+
+:root[data-theme="light"] .ai-panel-foot {
+  background: #FDFBF3;
+  border-top-color: #EAE3D2;
+}
+
+:root[data-theme="light"] .ai-order-box,
+:root[data-theme="light"] .ai-draft-box {
+  background: #FAF7EE;
+  border-color: #E7DFC8;
+}
+
+:root[data-theme="light"] .ai-order-head {
+  color: #26231F;
+}
+
+:root[data-theme="light"] .ai-order-head i,
+:root[data-theme="light"] .ai-chip i {
+  color: #C68A04;
+}
+
+:root[data-theme="light"] .ai-chip:hover {
+  background: #FFF8D6;
+  border-color: #EED46C;
+  color: #26231F;
+}
+
+:root[data-theme="light"] .ai-history-item {
+  background: #FFFFFF;
+  border-color: #EAE3D2;
+}
+
+:root[data-theme="light"] .ai-history-item:hover {
+  background: #FAF7EE;
+  border-color: #DFD2B0;
+}
+
+:root[data-theme="light"] .ai-history-item.active {
+  background: #FFF8D6;
+  border-color: #EED46C;
+}
+
+:root[data-theme="light"] .ai-history-title {
+  color: #26231F;
+}
+
+:root[data-theme="light"] .ai-panel-head .icon-btn.active {
+  background: #FFF6C2;
+  border-color: #EED46C;
+  color: #854D0E;
+}
+
+/* Period toggle (.period-btn.active) in Light Mode */
+:root[data-theme="light"] .period-btn.active {
+  background: linear-gradient(180deg, #FFF7CC, #FDEFA8);
+  border-color: #EED46C;
+  color: #26231F;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(202, 138, 4, 0.14);
+}
+
+:root[data-theme="light"] .fund-kpi-card {
+  box-shadow: 0 1px 2px rgba(72, 58, 28, 0.04), 0 4px 12px rgba(72, 58, 28, 0.04);
+}
+
+/* ===== MOBILE PRECISION OVERRIDES (<= 920px & <= 640px) ===== */
+@media (max-width: 920px) {
+  .mobile-appbar {
+    gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  }
+
+  .mobile-appbar-right {
+    gap: 6px;
+  }
+
+  .mobile-icon-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+  }
+
+  .mobile-brand-logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  .mobile-brand-name {
+    font-size: 17px;
+    letter-spacing: -0.01em;
+    color: var(--himo-text-primary);
+  }
+
+  .mobile-brand-page {
+    font-size: 11px;
+    font-weight: 500;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Page 1: Auth breathing room below theme toggle & clean mobile modals */
+  .login-overlay {
+    padding-top: max(68px, calc(env(safe-area-inset-top) + 52px));
+    padding-bottom: max(28px, env(safe-area-inset-bottom));
+  }
+
+  .auth-theme-toggle {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+
+  .modal h2 {
+    font-size: 19px;
+    line-height: 1.25;
+  }
+
+  .modal .btn-group {
+    display: flex;
+    gap: 8px;
+  }
+
+  .modal .btn-group .btn {
+    flex: 1 1 auto;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  .confirm-card {
+    padding: 20px 18px 18px;
+    border-radius: 18px;
+  }
+
+  .confirm-actions .btn {
+    flex: 1;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  /* Page 2: Dashboard Story KPI Cards & iOS Segmented Control */
+  .period-toggle {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 4px;
+    width: 100%;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--himo-surface-2);
+    border: 1px solid var(--himo-border);
+  }
+
+  .period-toggle .period-btn {
+    border: 1px solid transparent;
+    border-radius: 9px;
+    min-height: 36px;
+    padding: 6px 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    justify-content: center;
+    background: transparent;
+  }
+
+  .period-toggle .period-btn.active {
+    background: var(--himo-surface);
+    border-color: var(--himo-border);
+    color: var(--himo-text-primary);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  }
+
+  .dash-controls > div {
+    width: 100%;
+  }
+
+  .dash-controls .year-select {
+    flex: 1;
+    min-height: 42px;
+  }
+
+  .ledger-tape {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding-bottom: 6px !important;
+    gap: 10px;
+  }
+
+  .ledger-tape::after {
+    display: none !important;
+  }
+
+  .ledger-tape .tape-item {
+    flex: 0 0 80vw;
+    max-width: 300px;
+    padding: 16px 18px;
+    border-radius: 16px !important;
+    border: 1px solid var(--himo-border) !important;
+    background: var(--himo-surface);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+  }
+
+  :root[data-theme="light"] .ledger-tape .tape-item {
+    box-shadow: 0 2px 6px rgba(72, 58, 28, 0.05), 0 8px 20px rgba(72, 58, 28, 0.06);
+  }
+
+  .ledger-tape .tape-item .val {
+    font-size: 22px;
+  }
+
+  .ledger-tape .tape-item .sub {
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+
+  .stat-pill {
+    padding: 12px 13px;
+  }
+
+  .stat-pill .lbl {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .stat-pill .val {
+    font-size: clamp(14.5px, 4vw, 17px);
+  }
+
+  .stat-pills .stat-pill:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .mini-card {
+    padding: 12px 13px;
+  }
+
+  .mini-card .val {
+    font-size: clamp(14.5px, 3.8vw, 18px);
+  }
+
+  .donut-legend {
+    width: 100%;
+    text-align: left;
+  }
+
+  .barchart {
+    gap: 8px;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+  }
+
+  .barchart::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bcol {
+    min-width: 30px;
+  }
+
+  .panel h3 {
+    font-size: 15.5px;
+  }
+
+  .panel .panel-sub {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  /* Pages 3–7: Switch dense multi-column tables to crisp native mobile cards */
+  .desktop-only-table {
+    display: none !important;
+  }
+
+  .mobile-data-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .moc-actions .btn-sm,
+  .mcard-foot .btn-sm {
+    min-height: 36px;
+    padding: 6px 11px;
+    border-radius: 9px;
+    font-size: 12.5px;
+  }
+
+  .mcard-foot .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  /* Page 5: Fund KPI Grid & Tax mobile typography */
+  .fund-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .fund-kpi-grid .fund-kpi-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .fund-kpi-card {
+    padding: 13px 14px;
+  }
+
+  .fund-kpi-val {
+    font-size: clamp(15px, 4vw, 18px);
+  }
+
+  .tax-row {
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  .tax-row .k {
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .tax-row .v {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  /* Page 6: Reports mobile date grid & presets */
+  .report-range-inputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .report-range-inputs > .report-date-field:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .report-presets {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .report-presets .chip-toggle {
+    justify-content: center;
+    padding: 7px 4px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  /* Page 7: Transparency banner & AI Chat mobile sheet */
+  .tr-banner {
+    flex-wrap: wrap;
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .tr-banner .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 38px;
+  }
+
+  .ai-panel {
+    left: 10px;
+    right: 10px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    height: min(74dvh, 560px);
+    border-radius: 20px;
+  }
+
+  .ai-panel-head .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .ai-msg-bubble {
+    font-size: 14px;
+    max-width: 90%;
+  }
+
+  .ai-panel-foot input {
+    min-height: 42px;
+  }
+
+  .ai-panel-foot .btn {
+    min-width: 44px;
+    min-height: 42px;
+  }
+
+  /* Mobile Toolbar Buttons: comfortable full-width CTA */
+  .card-toolbar .toolbar-actions .btn-gold {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 390px) {
+  .mobile-appbar-right {
+    gap: 5px;
+  }
+
+  .mobile-icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 13.5px;
+  }
+
+  .mobile-brand-logo {
+    width: 28px;
+    height: 28px;
+  }
+
+  .mobile-brand-name {
+    font-size: 15.5px;
+  }
+
+  .report-presets {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }

@@ -251,7 +251,6 @@ export default function Dashboard({ data, orders, expenses, categories, customer
               <input
                 type="date"
                 className="year-select"
-                style={{ colorScheme: 'dark' }}
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value || today)}
               />

@@ -153,13 +153,19 @@ export function OrdersTab({ orders, customers, threshold, isOwner, onOpen, onAct
                   <span>{order.customer_name}</span>
                   <VipBadge visible={customer?.is_vip} threshold={threshold} />
                   {order.customer_ig && <span className="muted"> @{order.customer_ig}</span>}
+                  {order.customer_phone && <span className="muted"> · {order.customer_phone}</span>}
                 </div>
                 <div className="moc-items">{order.items_text || '—'}</div>
                 <div className="moc-pay">
                   <div className="moc-pay-nums">
-                    <span className="num"><strong>{money(order.total_amount)}</strong></span>
-                    <span className="muted num">Đã thu {money(order.received_amount)}</span>
+                    <span className="num moc-total">{money(order.total_amount)}</span>
+                    <span className="muted num">Thu {money(order.received_amount)}</span>
                     {!isClosed(order) && order.amount_due > 0 && <span className="remain-due num">Thiếu {money(order.amount_due)}</span>}
+                    {isOwner && order.has_cost && (
+                      <span className="num moc-profit" style={{ color: order.profit_amount < 0 ? 'var(--himo-danger)' : 'var(--himo-profit)' }}>
+                        Lãi {order.profit_amount >= 0 ? '+' : ''}{money(order.profit_amount)}
+                      </span>
+                    )}
                   </div>
                   <div className="pay-bar" style={{ width: '100%' }}><span style={{ width: `${percent}%` }} /></div>
                 </div>
@@ -218,9 +224,47 @@ export function CustomersTab({ customers, orders, threshold, isOwner, onOpen }) 
     <button type="button" className={`chip-toggle${inactiveOnly ? ' active' : ''}`} onClick={() => setInactiveOnly((value) => !value)}><i className="fas fa-clock-rotate-left" /><span>Lâu không quay lại</span><span className="chip-count">{inactiveCount}</span></button>
     <div className="sort-select-wrap"><i className="fas fa-arrow-down-wide-short sort-select-ico" /><select className="sort-select" value={sort} onChange={(event) => setSort(event.target.value)}><option value="default">Sắp xếp: Mặc định (VIP trước)</option><option value="name:asc">Tên: A → Z</option><option value="name:desc">Tên: Z → A</option><option value="orders:desc">Số đơn: Nhiều → Ít</option><option value="orders:asc">Số đơn: Ít → Nhiều</option><option value="spent:desc">Chi tiêu: Cao → Thấp</option><option value="spent:asc">Chi tiêu: Thấp → Cao</option><option value="lastOrder:asc">Mua gần nhất: Mới → Cũ</option><option value="lastOrder:desc">Mua gần nhất: Lâu chưa quay lại nhất</option></select></div>
     <div className="search-box wide"><i className="fas fa-search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Gõ tên, IG hoặc số điện thoại..." autoComplete="off" /></div>
-  </CardToolbar><table className="scroll-wrap"><thead><tr><th>Khách hàng</th><th>Instagram</th><th>SĐT</th><th>Địa chỉ</th><th>Số đơn</th><th>Tổng chi tiêu</th><th>Mua gần nhất</th><th>Hạng</th>{isOwner && <th />}</tr></thead><tbody>{pagedRows.length ? pagedRows.map(({ customer, days }) => <tr key={customer.id} className={customer.is_inactive ? 'inactive-row' : ''}>
+  </CardToolbar><table className="scroll-wrap desktop-only-table"><thead><tr><th>Khách hàng</th><th>Instagram</th><th>SĐT</th><th>Địa chỉ</th><th>Số đơn</th><th>Tổng chi tiêu</th><th>Mua gần nhất</th><th>Hạng</th>{isOwner && <th />}</tr></thead><tbody>{pagedRows.length ? pagedRows.map(({ customer, days }) => <tr key={customer.id} className={customer.is_inactive ? 'inactive-row' : ''}>
     <td className="cust-cell"><div className="name">{customer.full_name}<VipBadge visible={customer.is_vip} threshold={threshold} /></div></td><td>{customer.ig_handle ? `@${customer.ig_handle}` : '—'}</td><td>{customer.phone || '—'}</td><td className="addr-cell">{customerAddress(customer.id, orders) || '—'}</td><td>{customer.order_count}</td><td className="num">{money(customer.lifetime_total)}</td><td className="last-order-cell">{customer.last_order_date ? <><div className="lo-date">{fmtDate(customer.last_order_date)}</div><div className={`lo-days ${customer.is_inactive ? 'inactive' : ''}`}>{customer.is_inactive ? '⚠ ' : ''}{days} ngày trước</div></> : <div className="lo-none">Chưa có đơn</div>}</td><td>{customer.is_vip ? <span className="stamp" style={{ color: 'var(--himo-vip)', borderColor: 'var(--himo-vip)', background: 'var(--himo-vip-soft)' }}>VIP</span> : <span className="stamp neutral">Thường <span style={{ color: 'var(--himo-text-muted)' }}>(còn {money(Math.max(threshold - customer.lifetime_total, 0))} để lên VIP)</span></span>}</td>{isOwner && <td><div className="row-actions"><button className="icon-btn" type="button" title="Sửa khách" onClick={() => onOpen({ type: 'customer', customer })}><i className="fas fa-pen" /></button><button className="icon-btn gold" type="button" title="Gộp khách này vào khách khác" onClick={() => onOpen({ type: 'mergeCustomer', customer })}><i className="fas fa-code-merge" /></button></div></td>}
-  </tr>) : <EmptyRow colSpan={isOwner ? 9 : 8}>{inactiveOnly ? 'Không có khách hàng nào lâu không quay lại' : `Không tìm thấy khách phù hợp với "${search}"`}</EmptyRow>}</tbody></table><Pagination total={rows.length} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} unit="khách hàng" /></div></section>;
+  </tr>) : <EmptyRow colSpan={isOwner ? 9 : 8}>{inactiveOnly ? 'Không có khách hàng nào lâu không quay lại' : `Không tìm thấy khách phù hợp với "${search}"`}</EmptyRow>}</tbody></table>
+  <div className="mobile-data-cards">
+    {pagedRows.length ? pagedRows.map(({ customer, days }) => {
+      const addr = customerAddress(customer.id, orders);
+      return (
+        <div className={`mcard${customer.is_inactive ? ' warn-border' : ''}`} key={customer.id}>
+          <div className="mcard-top">
+            <div className="mcard-title">
+              <span>{customer.full_name}</span>
+              <VipBadge visible={customer.is_vip} threshold={threshold} />
+            </div>
+            <div className="mcard-amt num">{money(customer.lifetime_total)}</div>
+          </div>
+          <div className="mcard-meta">
+            {customer.ig_handle && <span><i className="fab fa-instagram" /> @{customer.ig_handle}</span>}
+            {customer.phone && <a href={`tel:${customer.phone}`} className="mcard-tel"><i className="fas fa-phone" /> {customer.phone}</a>}
+          </div>
+          {addr && <div className="mcard-desc"><i className="fas fa-location-dot" /> {addr}</div>}
+          <div className="mcard-foot">
+            <div className="mcard-tags">
+              <span className="chip">{customer.order_count} đơn</span>
+              {customer.last_order_date ? (
+                <span className={`chip${customer.is_inactive ? ' warn' : ''}`}>
+                  {customer.is_inactive ? '⚠ ' : ''}{days} ngày trước
+                </span>
+              ) : <span className="chip">Chưa có đơn</span>}
+            </div>
+            {isOwner && (
+              <div className="row-actions">
+                <button className="icon-btn" type="button" title="Sửa khách" onClick={() => onOpen({ type: 'customer', customer })}><i className="fas fa-pen" /></button>
+                <button className="icon-btn gold" type="button" title="Gộp khách" onClick={() => onOpen({ type: 'mergeCustomer', customer })}><i className="fas fa-code-merge" /></button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }) : <div className="empty-note">{inactiveOnly ? 'Không có khách hàng nào lâu không quay lại' : `Không tìm thấy khách phù hợp với "${search}"`}</div>}
+  </div>
+  <Pagination total={rows.length} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} unit="khách hàng" /></div></section>;
 }
 
 export function ProductsTab({ products, isOwner, onOpen, onAction }) {
@@ -235,7 +279,7 @@ export function ProductsTab({ products, isOwner, onOpen, onAction }) {
             <i className="fas fa-plus" />Thêm sản phẩm
           </button>
         </CardToolbar>
-        <table className="scroll-wrap">
+        <table className="scroll-wrap desktop-only-table">
           <thead>
             <tr><th>Sản phẩm</th><th>Thương hiệu</th><th>Nhóm</th><th>Giá bán tham khảo</th><th>Giá vốn tham khảo</th><th>Biên lợi nhuận</th><th /></tr>
           </thead>
@@ -288,6 +332,48 @@ export function ProductsTab({ products, isOwner, onOpen, onAction }) {
             )}
           </tbody>
         </table>
+        <div className="mobile-data-cards">
+          {pagedProducts.length ? pagedProducts.map((product) => {
+            const margin = product.list_price != null && product.unit_cost != null ? product.list_price - product.unit_cost : null;
+            const percent = margin !== null && product.list_price ? Math.round((margin / product.list_price) * 100) : null;
+            return (
+              <div className="mcard" key={product.id}>
+                <div className="mcard-prod-row">
+                  {product.image_url ? (
+                    <button type="button" className="prod-thumb-btn mcard-thumb-btn" onClick={() => onOpen({ type: 'imagePreview', product })}>
+                      <img className="prod-thumb mcard-thumb" src={product.image_url} alt={product.name} loading="lazy" />
+                    </button>
+                  ) : (
+                    <div className="prod-thumb-empty mcard-thumb" aria-hidden="true"><i className="fas fa-image" /></div>
+                  )}
+                  <div className="mcard-prod-info">
+                    <div className="mcard-title">{product.name}</div>
+                    <div className="mcard-meta">
+                      {[product.brand, product.category].filter(Boolean).join(' · ') || 'Chưa phân loại'}
+                    </div>
+                    <div className="mcard-price-row">
+                      <span className="num mcard-amt">{product.list_price != null ? money(product.list_price) : 'Chưa có giá'}</span>
+                      {product.unit_cost != null && <span className="muted num">Vốn {money(product.unit_cost)}</span>}
+                    </div>
+                  </div>
+                </div>
+                <div className="mcard-foot">
+                  <div className="mcard-tags">
+                    {margin !== null && (
+                      <span className="chip profit">Lãi {money(margin)} ({percent}%)</span>
+                    )}
+                  </div>
+                  <div className="row-actions">
+                    <button className="icon-btn" type="button" title="Sửa sản phẩm" onClick={() => onOpen({ type: 'product', product })}><i className="fas fa-pen" /></button>
+                    {isOwner && (
+                      <button className="icon-btn danger" type="button" title="Xóa sản phẩm" onClick={() => onAction({ type: 'deleteProduct', product })}><i className="fas fa-trash" /></button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          }) : <div className="empty-note">Chưa có sản phẩm. Đơn hàng vẫn ghi sản phẩm bằng văn bản tự do, danh mục này là tùy chọn.</div>}
+        </div>
         <Pagination total={products.length} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} unit="sản phẩm" />
       </div>
     </section>
@@ -347,7 +433,38 @@ export function ExpensesTab({ expenses, categories, orders, years, selectedYear,
         </div>
         <div className="panel"><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}><h3>Theo khoản mục</h3><div className="expense-total-chip">Tổng <strong>{money(total)}</strong></div></div><div className="panel-sub">Toàn bộ dữ liệu (đã gồm tiền ship), không giới hạn theo kỳ ở trên</div><div className="expense-cat-breakdown">{categoryTotals.length ? categoryTotals.map(({ item, amount }) => { const percent = total ? Math.round((amount / total) * 100) : 0; const color = KIND_COLOR[item.kind] || KIND_COLOR.other; return <div className="ecb-row" key={item.id}><div className="ecb-top"><span className="ecb-name"><span className="ecb-dot" style={{ background: color }} />{item.name} <span className="ecb-count">({expenses.filter((expense) => expense.category_id === item.id).length} khoản)</span></span><span className="ecb-amt">{money(amount)}</span></div><div className="ecb-bar-track"><div className="ecb-bar-fill" style={{ width: `${percent}%`, background: color }} /></div><div className="ecb-pct">{percent}% tổng chi phí</div></div>; }) : <div className="empty-note">Chưa có khoản chi nào</div>}</div></div>
       </div>
-      <div className="card"><CardToolbar title="Bảng chi" count={filtered.length}><select className="filter" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Tất cả khoản mục</option>{categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select>{isOwner && <button className="btn btn-outline" type="button" onClick={() => onOpen({ type: 'category' })}><i className="fas fa-tags" />Khoản mục</button>}<button className="btn btn-outline" type="button" onClick={() => onOpen({ type: 'expense' })}><i className="fas fa-plus" />Thêm chi phí</button></CardToolbar><table className="scroll-wrap"><thead><tr><th>Ngày</th><th>Khoản mục</th><th>Diễn giải</th><th>Kỳ</th><th>Số tiền</th>{isOwner && <th />}</tr></thead><tbody>{pagedExpenses.length ? pagedExpenses.map((expense) => { const kind = categories.find((item) => item.id === expense.category_id)?.kind || 'other'; const order = orders.find((item) => item.id === expense.order_id); return <tr key={expense.id}><td>{fmtDate(expense.expense_date)}</td><td><span className={`stamp ${kind === 'purchase' ? 'info' : 'neutral'}`}>{expense.category}</span></td><td className="wrap">{order && <span className="chip info">{order.code}</span>} {expense.description || '—'}{expense.quantity > 1 && <span className="muted"> × {expense.quantity}</span>}</td><td>{expense.period}{expense.period !== expense.expense_date.slice(0, 7) && <i className="fas fa-circle-info muted" title="Kỳ kế toán khác tháng của ngày chi" />}</td><td className="num">{money(expense.amount + expense.ship_fee)}{expense.ship_fee ? <div className="muted" style={{ fontSize: 11 }}>gồm ship {money(expense.ship_fee)}</div> : null}</td>{isOwner && <td><button className="icon-btn danger" type="button" title="Xóa khoản chi" onClick={() => onAction({ type: 'deleteExpense', expense })}><i className="fas fa-trash" /></button></td>}</tr>; }) : <EmptyRow colSpan={isOwner ? 6 : 5}>Không có khoản chi nào</EmptyRow>}</tbody></table><Pagination total={filtered.length} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} unit="khoản chi" /></div>
+      <div className="card"><CardToolbar title="Bảng chi" count={filtered.length}><select className="filter" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Tất cả khoản mục</option>{categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select>{isOwner && <button className="btn btn-outline" type="button" onClick={() => onOpen({ type: 'category' })}><i className="fas fa-tags" />Khoản mục</button>}<button className="btn btn-gold" type="button" onClick={() => onOpen({ type: 'expense' })}><i className="fas fa-plus" />Thêm chi phí</button></CardToolbar><table className="scroll-wrap desktop-only-table"><thead><tr><th>Ngày</th><th>Khoản mục</th><th>Diễn giải</th><th>Kỳ</th><th>Số tiền</th>{isOwner && <th />}</tr></thead><tbody>{pagedExpenses.length ? pagedExpenses.map((expense) => { const kind = categories.find((item) => item.id === expense.category_id)?.kind || 'other'; const order = orders.find((item) => item.id === expense.order_id); return <tr key={expense.id}><td>{fmtDate(expense.expense_date)}</td><td><span className={`stamp ${kind === 'purchase' ? 'info' : 'neutral'}`}>{expense.category}</span></td><td className="wrap">{order && <span className="chip info">{order.code}</span>} {expense.description || '—'}{expense.quantity > 1 && <span className="muted"> × {expense.quantity}</span>}</td><td>{expense.period}{expense.period !== expense.expense_date.slice(0, 7) && <i className="fas fa-circle-info muted" title="Kỳ kế toán khác tháng của ngày chi" />}</td><td className="num">{money(expense.amount + expense.ship_fee)}{expense.ship_fee ? <div className="muted" style={{ fontSize: 11 }}>gồm ship {money(expense.ship_fee)}</div> : null}</td>{isOwner && <td><button className="icon-btn danger" type="button" title="Xóa khoản chi" onClick={() => onAction({ type: 'deleteExpense', expense })}><i className="fas fa-trash" /></button></td>}</tr>; }) : <EmptyRow colSpan={isOwner ? 6 : 5}>Không có khoản chi nào</EmptyRow>}</tbody></table>
+      <div className="mobile-data-cards">
+        {pagedExpenses.length ? pagedExpenses.map((expense) => {
+          const kind = categories.find((item) => item.id === expense.category_id)?.kind || 'other';
+          const order = orders.find((item) => item.id === expense.order_id);
+          return (
+            <div className="mcard" key={expense.id}>
+              <div className="mcard-top">
+                <div className="mcard-tags">
+                  <span className={`stamp ${kind === 'purchase' ? 'info' : 'neutral'}`}>{expense.category}</span>
+                  {order && <span className="chip info">{order.code}</span>}
+                </div>
+                <div className="mcard-amt num" style={{ color: 'var(--himo-expense)' }}>{money(expense.amount + expense.ship_fee)}</div>
+              </div>
+              <div className="mcard-desc">
+                {expense.description || '—'}{expense.quantity > 1 && <span className="muted"> × {expense.quantity}</span>}
+              </div>
+              <div className="mcard-foot">
+                <div className="mcard-meta">
+                  <span>{fmtDate(expense.expense_date)}</span>
+                  <span>· Kỳ {expense.period}</span>
+                  {expense.ship_fee > 0 && <span>· Ship {money(expense.ship_fee)}</span>}
+                </div>
+                {isOwner && (
+                  <button className="icon-btn danger" type="button" title="Xóa khoản chi" onClick={() => onAction({ type: 'deleteExpense', expense })}><i className="fas fa-trash" /></button>
+                )}
+              </div>
+            </div>
+          );
+        }) : <div className="empty-note">Không có khoản chi nào</div>}
+      </div>
+      <Pagination total={filtered.length} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} unit="khoản chi" /></div>
     </section>
   );
 }

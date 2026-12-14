@@ -566,7 +566,7 @@ export default function ReportsTab({ orders, expenses, owners, years, selectedYe
         <div className="report-filter-bar">
           <div className="period-toggle">
             <button type="button" className={`btn btn-sm btn-outline period-btn${mode === 'range' ? ' active' : ''}`} onClick={() => setMode('range')}>
-              <i className="fas fa-calendar-week" />Theo ngày (từ → đến)
+              <i className="fas fa-calendar-week" />Theo ngày
             </button>
             <button type="button" className={`btn btn-sm btn-outline period-btn${mode === 'month' ? ' active' : ''}`} onClick={() => setMode('month')}>
               <i className="fas fa-calendar-days" />Theo tháng
@@ -807,8 +807,8 @@ export default function ReportsTab({ orders, expenses, owners, years, selectedYe
       </div>
 
       <div className="card">
-        <CardToolbar title="Chi tiết đơn hàng trong báo cáo" count={report.inOrders.length} hint="Bấm vào một dòng đơn để xem chi tiết" />
-        <table className="scroll-wrap">
+        <CardToolbar title="Chi tiết đơn hàng trong báo cáo" count={report.inOrders.length} hint="Bấm vào một đơn để xem chi tiết" />
+        <table className="scroll-wrap desktop-only-table">
           <thead>
             <tr><th>Đơn</th><th>Khách hàng</th><th>Sản phẩm</th><th>Tổng đơn</th><th>Đã thu</th><th>Giá vốn</th><th>Lãi đơn</th><th>Trạng thái</th></tr>
           </thead>
@@ -832,6 +832,32 @@ export default function ReportsTab({ orders, expenses, owners, years, selectedYe
             }) : <EmptyRow colSpan={8}>Không có đơn hàng nào trong khoảng thời gian này</EmptyRow>}
           </tbody>
         </table>
+        <div className="mobile-data-cards">
+          {report.inOrders.length ? report.inOrders.slice((orderPage - 1) * orderPageSize, orderPage * orderPageSize).map((order) => {
+            const st = STATUS[order.status] || STATUS.deposited;
+            return (
+              <div className="mcard tappable" key={`mr-${order.id}`} onClick={() => onOpen({ type: 'detail', order })}>
+                <div className="mcard-top">
+                  <div><strong className="moc-code">{order.code}</strong> <span className="moc-date">· {fmtDate(order.order_date)}</span></div>
+                  <span className={`stamp ${st.cls}`}>{st.label}</span>
+                </div>
+                <div className="mcard-title">{order.customer_name}</div>
+                <div className="mcard-desc">{order.items_text || '—'}</div>
+                <div className="mcard-foot">
+                  <div className="mcard-meta">
+                    <span className="num"><strong>{money(order.total_amount)}</strong></span>
+                    <span className="num">· Thu {money(order.received_amount)}</span>
+                  </div>
+                  {order.has_cost ? (
+                    <span className={`chip${order.profit_amount < 0 ? ' danger' : ' profit'}`}>
+                      Lãi {order.profit_amount >= 0 ? '+' : ''}{money(order.profit_amount)}
+                    </span>
+                  ) : <span className="chip warn">Chưa vốn</span>}
+                </div>
+              </div>
+            );
+          }) : <div className="empty-note">Không có đơn hàng nào trong khoảng thời gian này</div>}
+        </div>
         <Pagination total={report.inOrders.length} page={orderPage} pageSize={orderPageSize} onPage={setOrderPage} onPageSize={setOrderPageSize} unit="đơn hàng" />
       </div>
     </section>

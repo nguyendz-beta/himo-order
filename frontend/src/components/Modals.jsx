@@ -5,7 +5,10 @@ import { compressProductImage, fmtDate, fmtNumber, isClosed, LEG, MIN_PASSWORD, 
 function ModalShell({ children, onClose, wide = false }) {
   return (
     <div className="modal-overlay show" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="modal" style={wide ? { maxWidth: 780 } : undefined}>{children}</div>
+      <div className="modal" style={wide ? { maxWidth: 780 } : undefined}>
+        <div className="sheet-handle" aria-hidden="true" />
+        {children}
+      </div>
     </div>
   );
 }
@@ -839,7 +842,6 @@ export default function Modals({ modal, ...props }) {
   if (modal.type === 'quickAdd') {
     return (
       <ModalShell onClose={props.onClose}>
-        <div className="sheet-handle" aria-hidden="true" />
         <h2>Thao tác nhanh</h2>
         <div className="modal-sub">Chọn việc bạn muốn tạo ngay trên điện thoại</div>
         <div className="quick-add-grid">

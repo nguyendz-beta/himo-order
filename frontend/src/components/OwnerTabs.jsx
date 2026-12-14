@@ -34,11 +34,72 @@ export function FundTab({ fund, pending, withdrawals, orders, onOpen, onAction }
   const pendingTotal = pending.reduce((sum, order) => sum + order.withdrawable_amount, 0);
   const kpis = [{ label: 'Quỹ đầu kỳ', value: money(fund.opening_balance), icon: 'fa-coins', color: 'var(--himo-text-secondary)', sub: 'Vốn ban đầu (cài đặt)' }, { label: 'Tổng giá trị đơn', value: money(fund.booked), icon: 'fa-arrow-down', color: 'var(--himo-success)', sub: 'Đơn chưa hủy, cả cọc lẫn COD' }, { label: 'Tổng đã rút', value: money(fund.withdrawn), icon: 'fa-arrow-up', color: 'var(--himo-danger)', sub: `${withdrawals.length} lần rút` }, { label: 'Chờ rút', value: money(pendingTotal), icon: 'fa-clock', color: pending.length ? 'var(--himo-warning)' : 'var(--himo-text-muted)', sub: `${pending.length} đơn có thể rút` }, { label: 'Đối chiếu', value: reconciled ? '✓ Khớp' : '⚠ Lệch!', icon: reconciled ? 'fa-circle-check' : 'fa-triangle-exclamation', color: reconciled ? 'var(--himo-success)' : 'var(--himo-danger)', sub: reconciled ? 'Sổ quỹ khớp tổng hợp' : 'Cần kiểm tra' }];
 
-  return <section className="section active"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 14, marginBottom: 20 }}>{kpis.map((item) => <div key={item.label} style={{ background: 'var(--himo-surface)', border: '1px solid var(--himo-border)', borderRadius: 'var(--radius-m)', padding: '16px 18px' }}><div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--himo-text-muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '.05em' }}><i className={`fas ${item.icon}`} style={{ color: item.color, fontSize: 11 }} />{item.label}</div><div className="num" style={{ fontSize: 19, fontWeight: 700, color: item.color, lineHeight: 1.2 }}>{item.value}</div><div style={{ fontSize: 11, color: 'var(--himo-text-disabled)', marginTop: 5 }}>{item.sub}</div></div>)}</div>
+  return <section className="section active"><div className="fund-kpi-grid">{kpis.map((item) => <div className="fund-kpi-card" key={item.label}><div className="fund-kpi-lbl"><i className={`fas ${item.icon}`} style={{ color: item.color, fontSize: 11 }} />{item.label}</div><div className="num fund-kpi-val" style={{ color: item.color }}>{item.value}</div><div className="fund-kpi-sub">{item.sub}</div></div>)}</div>
     {!reconciled && <div style={{ marginBottom: 16, padding: '12px 18px', borderRadius: 'var(--radius-s)', border: '1px solid var(--himo-danger)', background: 'rgba(239,68,68,.08)', color: 'var(--himo-danger)', fontSize: 13.5, fontWeight: 500 }}><i className="fas fa-triangle-exclamation" /> Sổ quỹ không khớp với tổng hợp — kiểm tra lại các lần rút.</div>}
-    <div className="fund-split"><div className="panel" style={{ padding: '22px 20px' }}><div style={{ marginBottom: 16 }}><div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--himo-text-muted)', marginBottom: 6 }}>Quỹ cọc hiện tại</div><div className="display num" style={{ fontSize: 32, fontWeight: 700, color: 'var(--himo-fund)', lineHeight: 1 }}>{money(fund.balance)}</div></div><div style={{ fontSize: 12, color: 'var(--himo-text-muted)', marginBottom: 10 }}>Số dư quỹ cuối mỗi tháng</div><Chart items={ledger.slice(-12).map((event) => ({ label: `${event.date.slice(5, 7)}/${event.date.slice(2, 4)}`, value: event.balance }))} signed height={110} /><div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--himo-border)', fontSize: 11, color: 'var(--himo-text-disabled)', lineHeight: 1.6 }}><i className="fas fa-shield-halved" style={{ color: 'var(--himo-primary)', marginRight: 5 }} />Quỹ = tổng giá trị các đơn − các lần rút. Mỗi lần rút không được vượt phần khách đã thanh toán và tổng giá trị đơn — hệ thống kiểm tra tự động.</div></div>
-      <div className="card" style={{ alignSelf: 'start' }}><CardToolbar title="Sổ quỹ" count={`${filtered.length}/${ledger.length}`}><button className="btn btn-outline btn-sm" type="button" onClick={() => onOpen({ type: 'withdraw' })}><i className="fas fa-plus" />Rút không gắn đơn</button><select className="filter" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}><option value="">Tất cả giao dịch</option><option value="in">Chỉ ghi nhận đơn (+)</option><option value="out">Chỉ các lần rút (−)</option></select><div className="search-box"><i className="fas fa-magnifying-glass" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã đơn, tên khách..." /></div></CardToolbar><div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ borderBottom: '1px solid var(--himo-border)' }}>{['#', 'Ngày', 'Mã đơn', 'Khách hàng', 'Loại', 'Vào quỹ (+)', 'Rút (−)', 'Số dư'].map((heading) => <th key={heading} style={{ padding: '8px 14px', textAlign: heading === 'Vào quỹ (+)' || heading === 'Rút (−)' || heading === 'Số dư' ? 'right' : 'left', color: 'var(--himo-text-muted)', fontWeight: 500, fontSize: 11.5 }}>{heading}</th>)}</tr></thead><tbody>{!typeFilter && !search && page === 1 && <tr style={{ background: 'rgba(167,139,250,.06)' }}><td style={{ padding: '10px 14px' }}>—</td><td style={{ padding: '10px 14px', color: 'var(--himo-text-muted)' }}>Đầu kỳ</td><td style={{ padding: '10px 14px' }}>—</td><td style={{ padding: '10px 14px', color: 'var(--himo-text-muted)' }}>Quỹ ban đầu</td><td /><td /><td /><td className="num" style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: 'var(--himo-fund)' }}>{money(fund.opening_balance)}</td></tr>}{pagedLedger.length ? pagedLedger.map((event) => { const incoming = event.type === 'in'; return <tr key={`${event.type}-${event.seq}`} style={{ background: incoming ? 'rgba(52,211,153,.035)' : 'rgba(248,113,113,.035)' }}><td style={{ padding: '10px 14px', color: 'var(--himo-text-disabled)', fontSize: 12 }}>{event.seq}</td><td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--himo-text-muted)' }}>{fmtDate(event.date)}</td><td style={{ padding: '10px 14px' }}>{event.code || '—'}</td><td style={{ padding: '10px 14px' }}>{event.customerName || '—'}</td><td style={{ padding: '10px 14px' }}><span className="chip">{incoming ? 'Ghi nhận đơn' : (WD_KIND[event.kind] || 'Rút')}</span>{!incoming && <button className="icon-btn danger" type="button" onClick={() => onAction({ type: 'deleteWithdrawal', withdrawal: event })}><i className="fas fa-trash" /></button>}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--himo-success)' }}>{incoming ? money(event.amount) : ''}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--himo-danger)' }}>{incoming ? '' : money(event.amount)}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: 'var(--himo-fund)' }}>{money(event.balance)}</td></tr>; }) : <EmptyRow colSpan={8}>Không có giao dịch khớp bộ lọc</EmptyRow>}</tbody></table></div><Pagination total={filtered.length} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} unit="giao dịch" /></div></div>
-    <div className="card"><CardToolbar title="Đơn chờ rút cọc" count={pending.length} hint="Khách đã thanh toán nhưng chưa rút khỏi quỹ (rút được tối đa phần đã thu)"><div style={{ textAlign: 'right' }}><div style={{ fontSize: 11, color: 'var(--himo-text-muted)' }}>Tổng có thể rút</div><div className="num" style={{ fontSize: 18, fontWeight: 700, color: 'var(--himo-warning)' }}>{money(pendingTotal)}</div></div></CardToolbar><div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ borderBottom: '1px solid var(--himo-border)' }}>{['Mã đơn', 'Khách hàng', 'Ngày đặt', 'Tổng đơn', 'Đã thu', 'Chờ bao lâu', ''].map((heading) => <th key={heading} style={{ padding: '8px 14px', color: 'var(--himo-text-muted)', fontWeight: 500, fontSize: 11.5, textAlign: heading && ['Tổng đơn', 'Đã thu', 'Chờ bao lâu'].includes(heading) ? 'right' : 'left' }}>{heading}</th>)}</tr></thead><tbody>{pending.length ? pending.map((order) => { const days = daysBetween(order.order_date, todayISO()); return <tr key={order.id}><td style={{ padding: '10px 14px' }}>{order.code}</td><td style={{ padding: '10px 14px' }}>{order.customer_name}</td><td style={{ padding: '10px 14px', color: 'var(--himo-text-muted)' }}>{fmtDate(order.order_date)}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right' }}>{money(order.total_amount)}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right' }}>{money(order.received_amount)}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right', color: days > 30 ? 'var(--himo-danger)' : days > 14 ? 'var(--himo-warning)' : 'var(--himo-text-muted)' }}>{days} ngày trước</td><td style={{ padding: '10px 14px', textAlign: 'right' }}><button className="btn btn-gold btn-sm" type="button" onClick={() => onOpen({ type: 'withdraw', order })}><i className="fas fa-hand-holding-dollar" />Rút {money(order.withdrawable_amount)}</button></td></tr>; }) : <EmptyRow colSpan={7}>Không có đơn nào chờ rút</EmptyRow>}</tbody></table></div></div>
+    <div className="fund-split"><div className="panel fund-hero-panel"><div style={{ marginBottom: 16 }}><div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--himo-text-muted)', marginBottom: 6 }}>Quỹ cọc hiện tại</div><div className="display num fund-hero-bal" style={{ color: 'var(--himo-fund)' }}>{money(fund.balance)}</div></div><div style={{ fontSize: 12, color: 'var(--himo-text-muted)', marginBottom: 10 }}>Số dư quỹ cuối mỗi tháng</div><Chart items={ledger.slice(-12).map((event) => ({ label: `${event.date.slice(5, 7)}/${event.date.slice(2, 4)}`, value: event.balance }))} signed height={110} /><div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--himo-border)', fontSize: 11.5, color: 'var(--himo-text-muted)', lineHeight: 1.6 }}><i className="fas fa-shield-halved" style={{ color: 'var(--himo-primary)', marginRight: 5 }} />Quỹ = tổng giá trị các đơn − các lần rút. Mỗi lần rút không được vượt phần khách đã thanh toán và tổng giá trị đơn — hệ thống kiểm tra tự động.</div></div>
+      <div className="card" style={{ alignSelf: 'start' }}><CardToolbar title="Sổ quỹ" count={`${filtered.length}/${ledger.length}`}><button className="btn btn-outline btn-sm" type="button" onClick={() => onOpen({ type: 'withdraw' })}><i className="fas fa-plus" />Rút không gắn đơn</button><select className="filter" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}><option value="">Tất cả giao dịch</option><option value="in">Chỉ ghi nhận đơn (+)</option><option value="out">Chỉ các lần rút (−)</option></select><div className="search-box"><i className="fas fa-magnifying-glass" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã đơn, tên khách..." /></div></CardToolbar><div className="desktop-only-table" style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ borderBottom: '1px solid var(--himo-border)' }}>{['#', 'Ngày', 'Mã đơn', 'Khách hàng', 'Loại', 'Vào quỹ (+)', 'Rút (−)', 'Số dư'].map((heading) => <th key={heading} style={{ padding: '8px 14px', textAlign: heading === 'Vào quỹ (+)' || heading === 'Rút (−)' || heading === 'Số dư' ? 'right' : 'left', color: 'var(--himo-text-muted)', fontWeight: 500, fontSize: 11.5 }}>{heading}</th>)}</tr></thead><tbody>{!typeFilter && !search && page === 1 && <tr style={{ background: 'rgba(167,139,250,.06)' }}><td style={{ padding: '10px 14px' }}>—</td><td style={{ padding: '10px 14px', color: 'var(--himo-text-muted)' }}>Đầu kỳ</td><td style={{ padding: '10px 14px' }}>—</td><td style={{ padding: '10px 14px', color: 'var(--himo-text-muted)' }}>Quỹ ban đầu</td><td /><td /><td /><td className="num" style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: 'var(--himo-fund)' }}>{money(fund.opening_balance)}</td></tr>}{pagedLedger.length ? pagedLedger.map((event) => { const incoming = event.type === 'in'; return <tr key={`${event.type}-${event.seq}`} style={{ background: incoming ? 'rgba(52,211,153,.035)' : 'rgba(248,113,113,.035)' }}><td style={{ padding: '10px 14px', color: 'var(--himo-text-disabled)', fontSize: 12 }}>{event.seq}</td><td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--himo-text-muted)' }}>{fmtDate(event.date)}</td><td style={{ padding: '10px 14px' }}>{event.code || '—'}</td><td style={{ padding: '10px 14px' }}>{event.customerName || '—'}</td><td style={{ padding: '10px 14px' }}><span className="chip">{incoming ? 'Ghi nhận đơn' : (WD_KIND[event.kind] || 'Rút')}</span>{!incoming && <button className="icon-btn danger" type="button" onClick={() => onAction({ type: 'deleteWithdrawal', withdrawal: event })}><i className="fas fa-trash" /></button>}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--himo-success)' }}>{incoming ? money(event.amount) : ''}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--himo-danger)' }}>{incoming ? '' : money(event.amount)}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, color: 'var(--himo-fund)' }}>{money(event.balance)}</td></tr>; }) : <EmptyRow colSpan={8}>Không có giao dịch khớp bộ lọc</EmptyRow>}</tbody></table></div>
+      <div className="mobile-data-cards">
+        {!typeFilter && !search && page === 1 && (
+          <div className="mcard">
+            <div className="mcard-top">
+              <div className="mcard-title">Quỹ đầu kỳ</div>
+              <div className="mcard-amt num" style={{ color: 'var(--himo-fund)' }}>{money(fund.opening_balance)}</div>
+            </div>
+            <div className="mcard-meta">Số dư ban đầu</div>
+          </div>
+        )}
+        {pagedLedger.length ? pagedLedger.map((event) => {
+          const incoming = event.type === 'in';
+          return (
+            <div className="mcard" key={`m-${event.type}-${event.seq}`}>
+              <div className="mcard-top">
+                <div className="mcard-tags">
+                  <span className={`chip${incoming ? ' profit' : ' danger'}`}>{incoming ? 'Vào quỹ' : (WD_KIND[event.kind] || 'Rút quỹ')}</span>
+                  {event.code && <strong className="moc-code">{event.code}</strong>}
+                </div>
+                <div className="mcard-amt num" style={{ color: incoming ? 'var(--himo-success)' : 'var(--himo-danger)' }}>
+                  {incoming ? '+' : '−'}{money(event.amount)}
+                </div>
+              </div>
+              <div className="mcard-meta">
+                <span>#{event.seq} · {fmtDate(event.date)}</span>
+                {event.customerName && <span>· {event.customerName}</span>}
+              </div>
+              <div className="mcard-foot">
+                <span className="muted num">Số dư: <strong style={{ color: 'var(--himo-fund)' }}>{money(event.balance)}</strong></span>
+                {!incoming && (
+                  <button className="icon-btn danger" type="button" title="Xóa lần rút" onClick={() => onAction({ type: 'deleteWithdrawal', withdrawal: event })}><i className="fas fa-trash" /></button>
+                )}
+              </div>
+            </div>
+          );
+        }) : <div className="empty-note">Không có giao dịch khớp bộ lọc</div>}
+      </div>
+      <Pagination total={filtered.length} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} unit="giao dịch" /></div></div>
+    <div className="card"><CardToolbar title="Đơn chờ rút cọc" count={pending.length} hint="Khách đã thanh toán nhưng chưa rút khỏi quỹ (rút được tối đa phần đã thu)"><div style={{ textAlign: 'right' }}><div style={{ fontSize: 11, color: 'var(--himo-text-muted)' }}>Tổng có thể rút</div><div className="num" style={{ fontSize: 18, fontWeight: 700, color: 'var(--himo-warning)' }}>{money(pendingTotal)}</div></div></CardToolbar><div className="desktop-only-table" style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ borderBottom: '1px solid var(--himo-border)' }}>{['Mã đơn', 'Khách hàng', 'Ngày đặt', 'Tổng đơn', 'Đã thu', 'Chờ bao lâu', ''].map((heading) => <th key={heading} style={{ padding: '8px 14px', color: 'var(--himo-text-muted)', fontWeight: 500, fontSize: 11.5, textAlign: heading && ['Tổng đơn', 'Đã thu', 'Chờ bao lâu'].includes(heading) ? 'right' : 'left' }}>{heading}</th>)}</tr></thead><tbody>{pending.length ? pending.map((order) => { const days = daysBetween(order.order_date, todayISO()); return <tr key={order.id}><td style={{ padding: '10px 14px' }}>{order.code}</td><td style={{ padding: '10px 14px' }}>{order.customer_name}</td><td style={{ padding: '10px 14px', color: 'var(--himo-text-muted)' }}>{fmtDate(order.order_date)}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right' }}>{money(order.total_amount)}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right' }}>{money(order.received_amount)}</td><td className="num" style={{ padding: '10px 14px', textAlign: 'right', color: days > 30 ? 'var(--himo-danger)' : days > 14 ? 'var(--himo-warning)' : 'var(--himo-text-muted)' }}>{days} ngày trước</td><td style={{ padding: '10px 14px', textAlign: 'right' }}><button className="btn btn-gold btn-sm" type="button" onClick={() => onOpen({ type: 'withdraw', order })}><i className="fas fa-hand-holding-dollar" />Rút {money(order.withdrawable_amount)}</button></td></tr>; }) : <EmptyRow colSpan={7}>Không có đơn nào chờ rút</EmptyRow>}</tbody></table></div>
+    <div className="mobile-data-cards">
+      {pending.length ? pending.map((order) => {
+        const days = daysBetween(order.order_date, todayISO());
+        return (
+          <div className="mcard" key={`mp-${order.id}`}>
+            <div className="mcard-top">
+              <div><strong className="moc-code">{order.code}</strong> <span className="moc-date">· {fmtDate(order.order_date)}</span></div>
+              <span className={`chip${days > 14 ? ' warn' : ''}`}>{days} ngày</span>
+            </div>
+            <div className="mcard-title">{order.customer_name}</div>
+            <div className="mcard-meta">
+              <span className="num">Tổng {money(order.total_amount)}</span>
+              <span className="num">· Đã thu {money(order.received_amount)}</span>
+            </div>
+            <div className="mcard-foot">
+              <button className="btn btn-gold btn-sm" style={{ width: '100%' }} type="button" onClick={() => onOpen({ type: 'withdraw', order })}>
+                <i className="fas fa-hand-holding-dollar" />Rút {money(order.withdrawable_amount)}
+              </button>
+            </div>
+          </div>
+        );
+      }) : <div className="empty-note">Không có đơn nào chờ rút</div>}
+    </div></div>
     <div className="card" style={{ marginTop: 18 }}><CardToolbar title="Quỹ theo tháng-đơn" hint="Đúng như ô &quot;CÒN TRONG QUỸ SẴN&quot; ở đầu mỗi tờ tháng của bảng thu chi" /><table className="scroll-wrap"><thead><tr><th>Kỳ</th><th>Ghi nhận (tổng đơn)</th><th>Đã rút</th><th>Còn trong quỹ</th></tr></thead><tbody>{fund.by_period?.length ? fund.by_period.map((period) => <tr key={period.period}><td><strong>{period.period}</strong></td><td className="num">{money(period.booked)}</td><td className="num">{money(period.withdrawn)}</td><td className="num" style={{ fontWeight: 600, color: 'var(--himo-fund)' }}>{money(period.remaining)}</td></tr>) : <EmptyRow colSpan={4}>Chưa có dữ liệu</EmptyRow>}</tbody></table></div>
   </section>;
 }
@@ -55,7 +116,28 @@ export function ProfitTab({ monthly, orders, expenses, categories, owners, years
   const totals = rows.reduce((acc, row) => { const other = row.expense - row.purchase; acc.count += row.count; acc.revenue += row.revenue; acc.purchase += row.purchase; acc.other += other; acc.profit += row.profit; row.split.forEach((part, index) => { acc.split[index] = (acc.split[index] || 0) + part.amount; }); return acc; }, { count: 0, revenue: 0, purchase: 0, other: 0, profit: 0, split: [] });
   const inScope = orders.filter((order) => order.period.startsWith(selectedYear) && (order.status !== 'cancelled' || order.has_cost));
   const pagedOrders = inScope.slice((orderPage - 1) * orderPageSize, orderPage * orderPageSize);
-  return <section className="section active"><div className="dash-controls"><div className="lbl-inline"><i className="fas fa-chart-column" /> Xem lợi nhuận theo kỳ kế toán</div><div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}><div className="period-toggle"><button className={`btn btn-sm btn-outline period-btn${period === 'month' ? ' active' : ''}`} type="button" onClick={() => setPeriod('month')}>Tháng</button><button className={`btn btn-sm btn-outline period-btn${period === 'year' ? ' active' : ''}`} type="button" onClick={() => setPeriod('year')}>Năm</button></div><select className="year-select" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)}>{years.map((year) => <option key={year} value={year}>Năm {year}</option>)}</select></div></div><div className="panel" style={{ marginBottom: 22 }}><h3>Lợi nhuận theo thời gian</h3><div className="panel-sub">Doanh thu − Chi phí (gồm cọc hàng và ship) = Lợi nhuận, {period === 'year' ? 'so sánh giữa các năm' : `theo kỳ kế toán trong năm ${selectedYear}`}</div><Chart items={rows.map((row) => ({ label: row.short, value: row.profit }))} signed /></div><div className="card" style={{ marginBottom: 22 }}><CardToolbar title="Bảng lợi nhuận theo kỳ" hint="Lợi nhuận kỳ = tổng giá trị đơn (trừ đơn hủy) − (số tiền + tiền ship) trong bảng chi, rồi chia cho chủ shop theo tỷ lệ" /><table className="scroll-wrap"><thead><tr><th>Kỳ</th><th>Số đơn</th><th>Doanh thu</th><th>Cọc hàng (mua hàng)</th><th>Chi phí khác</th><th>Lợi nhuận</th>{columns.map((column) => <th key={column.name}>{column.name} ({column.share_bp / 100}%)</th>)}</tr></thead><tbody>{rows.length ? rows.map((row) => { const other = row.expense - row.purchase; return <tr key={row.label}><td><strong>{row.label}</strong></td><td>{row.count || '—'}</td><td className="num">{money(row.revenue)}</td><td className="num">{row.purchase ? money(row.purchase) : '—'}</td><td className="num" style={{ color: 'var(--himo-expense)' }}>{other > 0 ? money(other) : '—'}</td><td className="num" style={{ fontWeight: 600, color: row.profit < 0 ? 'var(--himo-danger)' : undefined }}>{money(row.profit)}</td>{row.split.map((part, index) => <td className="num" style={{ color: index % 2 ? 'var(--himo-secondary)' : 'var(--himo-primary)' }} key={part.name || index}>{money(part.amount)}</td>)}</tr>; }) : <EmptyRow colSpan={6 + columns.length}>Chưa có dữ liệu</EmptyRow>}</tbody><tfoot><tr className="tfoot-row"><td>Tổng cộng</td><td>{totals.count}</td><td className="num">{money(totals.revenue)}</td><td className="num">{money(totals.purchase)}</td><td className="num">{money(totals.other)}</td><td className="num">{money(totals.profit)}</td>{totals.split.map((amount, index) => <td className="num" key={index}>{money(amount)}</td>)}</tr></tfoot></table></div><div className="card" style={{ marginBottom: 22 }}><CardToolbar title="Lãi theo từng đơn" count={`${inScope.length}`} hint={`Cả năm ${selectedYear}. Bấm vào một đơn để xem chi tiết.`} /><table className="scroll-wrap"><thead><tr><th>Đơn</th><th>Khách hàng</th><th>Doanh thu</th><th>Giá vốn</th><th>Lãi đơn</th><th>Biên lãi</th></tr></thead><tbody>{pagedOrders.length ? pagedOrders.map((order) => <tr key={order.id} style={{ cursor: 'pointer' }} onClick={() => onOpen({ type: 'detail', order })}><td><strong>{order.code}</strong><div className="muted" style={{ fontSize: 11.5 }}>{fmtDate(order.order_date)}</div></td><td>{order.customer_name}</td><td className="num">{money(order.revenue_amount)}</td><td className="num">{order.has_cost ? money(order.cost_amount) : <span className="chip warn">Chưa nhập</span>}</td><td className="num" style={{ fontWeight: 700, color: order.profit_amount < 0 ? 'var(--himo-danger)' : 'var(--himo-profit)' }}>{order.has_cost ? money(order.profit_amount) : '—'}</td><td>{order.margin_pct == null ? '—' : `${order.margin_pct}%`}</td></tr>) : <EmptyRow colSpan={6}>Không có đơn phù hợp</EmptyRow>}</tbody></table><Pagination total={inScope.length} page={orderPage} pageSize={orderPageSize} onPage={setOrderPage} onPageSize={setOrderPageSize} unit="đơn hàng" /><div style={{ padding: '14px 18px', borderTop: '1px solid var(--himo-border)', fontSize: 13, color: 'var(--himo-text-secondary)', lineHeight: 1.8 }}>Doanh thu <b>{money(inScope.reduce((sum, order) => sum + order.revenue_amount, 0))}</b> − giá vốn gắn đơn <b>{money(inScope.reduce((sum, order) => sum + order.cost_amount, 0))}</b> = lợi nhuận đối chiếu <b>{money(inScope.reduce((sum, order) => sum + order.revenue_amount - order.cost_amount, 0))}</b></div></div><div className="tax-note" style={{ marginTop: 0 }}><i className="fas fa-circle-info" />Giá vốn của một đơn là các khoản chi trong Bảng chi được gắn với đơn đó (không tính trùng). Chi phí chung chưa gắn đơn được trừ riêng ở dòng đối chiếu bên dưới bảng.</div></section>;
+  return <section className="section active"><div className="dash-controls"><div className="lbl-inline"><i className="fas fa-chart-column" /> Xem lợi nhuận theo kỳ kế toán</div><div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}><div className="period-toggle"><button className={`btn btn-sm btn-outline period-btn${period === 'month' ? ' active' : ''}`} type="button" onClick={() => setPeriod('month')}>Tháng</button><button className={`btn btn-sm btn-outline period-btn${period === 'year' ? ' active' : ''}`} type="button" onClick={() => setPeriod('year')}>Năm</button></div><select className="year-select" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)}>{years.map((year) => <option key={year} value={year}>Năm {year}</option>)}</select></div></div><div className="panel" style={{ marginBottom: 22 }}><h3>Lợi nhuận theo thời gian</h3><div className="panel-sub">Doanh thu − Chi phí (gồm cọc hàng và ship) = Lợi nhuận, {period === 'year' ? 'so sánh giữa các năm' : `theo kỳ kế toán trong năm ${selectedYear}`}</div><Chart items={rows.map((row) => ({ label: row.short, value: row.profit }))} signed /></div><div className="card" style={{ marginBottom: 22 }}><CardToolbar title="Bảng lợi nhuận theo kỳ" hint="Lợi nhuận kỳ = tổng giá trị đơn (trừ đơn hủy) − (số tiền + tiền ship) trong bảng chi, rồi chia cho chủ shop theo tỷ lệ" /><table className="scroll-wrap"><thead><tr><th>Kỳ</th><th>Số đơn</th><th>Doanh thu</th><th>Cọc hàng (mua hàng)</th><th>Chi phí khác</th><th>Lợi nhuận</th>{columns.map((column) => <th key={column.name}>{column.name} ({column.share_bp / 100}%)</th>)}</tr></thead><tbody>{rows.length ? rows.map((row) => { const other = row.expense - row.purchase; return <tr key={row.label}><td><strong>{row.label}</strong></td><td>{row.count || '—'}</td><td className="num">{money(row.revenue)}</td><td className="num">{row.purchase ? money(row.purchase) : '—'}</td><td className="num" style={{ color: 'var(--himo-expense)' }}>{other > 0 ? money(other) : '—'}</td><td className="num" style={{ fontWeight: 600, color: row.profit < 0 ? 'var(--himo-danger)' : undefined }}>{money(row.profit)}</td>{row.split.map((part, index) => <td className="num" style={{ color: index % 2 ? 'var(--himo-secondary)' : 'var(--himo-primary)' }} key={part.name || index}>{money(part.amount)}</td>)}</tr>; }) : <EmptyRow colSpan={6 + columns.length}>Chưa có dữ liệu</EmptyRow>}</tbody><tfoot><tr className="tfoot-row"><td>Tổng cộng</td><td>{totals.count}</td><td className="num">{money(totals.revenue)}</td><td className="num">{money(totals.purchase)}</td><td className="num">{money(totals.other)}</td><td className="num">{money(totals.profit)}</td>{totals.split.map((amount, index) => <td className="num" key={index}>{money(amount)}</td>)}</tr></tfoot></table></div><div className="card" style={{ marginBottom: 22 }}><CardToolbar title="Lãi theo từng đơn" count={`${inScope.length}`} hint={`Cả năm ${selectedYear}. Bấm vào một đơn để xem chi tiết.`} /><table className="scroll-wrap desktop-only-table"><thead><tr><th>Đơn</th><th>Khách hàng</th><th>Doanh thu</th><th>Giá vốn</th><th>Lãi đơn</th><th>Biên lãi</th></tr></thead><tbody>{pagedOrders.length ? pagedOrders.map((order) => <tr key={order.id} style={{ cursor: 'pointer' }} onClick={() => onOpen({ type: 'detail', order })}><td><strong>{order.code}</strong><div className="muted" style={{ fontSize: 11.5 }}>{fmtDate(order.order_date)}</div></td><td>{order.customer_name}</td><td className="num">{money(order.revenue_amount)}</td><td className="num">{order.has_cost ? money(order.cost_amount) : <span className="chip warn">Chưa nhập</span>}</td><td className="num" style={{ fontWeight: 700, color: order.profit_amount < 0 ? 'var(--himo-danger)' : 'var(--himo-profit)' }}>{order.has_cost ? money(order.profit_amount) : '—'}</td><td>{order.margin_pct == null ? '—' : `${order.margin_pct}%`}</td></tr>) : <EmptyRow colSpan={6}>Không có đơn phù hợp</EmptyRow>}</tbody></table>
+  <div className="mobile-data-cards">
+    {pagedOrders.length ? pagedOrders.map((order) => (
+      <div className="mcard tappable" key={`mpo-${order.id}`} onClick={() => onOpen({ type: 'detail', order })}>
+        <div className="mcard-top">
+          <div><strong className="moc-code">{order.code}</strong> <span className="moc-date">· {fmtDate(order.order_date)}</span></div>
+          <div className="mcard-amt num" style={{ color: !order.has_cost ? 'var(--himo-text-muted)' : order.profit_amount < 0 ? 'var(--himo-danger)' : 'var(--himo-profit)' }}>
+            {order.has_cost ? `${order.profit_amount >= 0 ? '+' : ''}${money(order.profit_amount)}` : 'Chưa nhập vốn'}
+          </div>
+        </div>
+        <div className="mcard-title">{order.customer_name}</div>
+        <div className="mcard-foot">
+          <div className="mcard-meta">
+            <span className="num">DT {money(order.revenue_amount)}</span>
+            {order.has_cost && <span className="num">· Vốn {money(order.cost_amount)}</span>}
+          </div>
+          {order.margin_pct != null && <span className={`chip${order.profit_amount < 0 ? ' danger' : ' profit'}`}>Biên {order.margin_pct}%</span>}
+        </div>
+      </div>
+    )) : <div className="empty-note">Không có đơn phù hợp</div>}
+  </div>
+  <Pagination total={inScope.length} page={orderPage} pageSize={orderPageSize} onPage={setOrderPage} onPageSize={setOrderPageSize} unit="đơn hàng" /><div style={{ padding: '14px 18px', borderTop: '1px solid var(--himo-border)', fontSize: 13, color: 'var(--himo-text-secondary)', lineHeight: 1.8 }}>Doanh thu <b>{money(inScope.reduce((sum, order) => sum + order.revenue_amount, 0))}</b> − giá vốn gắn đơn <b>{money(inScope.reduce((sum, order) => sum + order.cost_amount, 0))}</b> = lợi nhuận đối chiếu <b>{money(inScope.reduce((sum, order) => sum + order.revenue_amount - order.cost_amount, 0))}</b></div></div><div className="tax-note" style={{ marginTop: 0 }}><i className="fas fa-circle-info" />Giá vốn của một đơn là các khoản chi trong Bảng chi được gắn với đơn đó (không tính trùng). Chi phí chung chưa gắn đơn được trừ riêng ở dòng đối chiếu bên dưới bảng.</div></section>;
 }
 
 export function TaxTab({ years, selectedYear, setSelectedYear }) {
@@ -83,7 +165,7 @@ export function AccountsTab({ users, currentUser, onOpen, onAction }) {
           count={users.length}
           hint={'Người tự đăng ký ở trạng thái "Chờ duyệt" và chỉ đăng nhập được sau khi bạn bấm Duyệt (vai trò: nhân viên)'}
         />
-        <table className="scroll-wrap">
+        <table className="scroll-wrap desktop-only-table">
           <thead>
             <tr><th>Tên</th><th>Email / đăng nhập</th><th>SĐT</th><th>Vai trò</th><th>Trạng thái</th><th>Ngày tạo</th><th /></tr>
           </thead>
@@ -141,6 +223,50 @@ export function AccountsTab({ users, currentUser, onOpen, onAction }) {
             }) : <EmptyRow colSpan={7}>Chưa có tài khoản</EmptyRow>}
           </tbody>
         </table>
+        <div className="mobile-data-cards">
+          {users.length ? users.map((user) => {
+            const isMe = user.id === currentUser?.id;
+            return (
+              <div className="mcard" key={`mu-${user.id}`}>
+                <div className="mcard-top">
+                  <div className="mcard-title">
+                    <span>{user.full_name || user.username}</span>
+                    <span className="role-tag">{user.role === 'owner' ? 'Chủ shop' : 'Nhân viên'}</span>
+                  </div>
+                  <span className={`stamp ${user.pending ? 'wait' : user.active ? 'ok' : 'neutral'}`}>
+                    {user.pending ? 'Chờ duyệt' : user.active ? 'Hoạt động' : 'Đã khóa'}
+                  </span>
+                </div>
+                <div className="mcard-meta">
+                  <span><i className="fas fa-envelope" /> {user.email || user.username}</span>
+                  {user.phone && <span><i className="fas fa-phone" /> {user.phone}</span>}
+                </div>
+                <div className="mcard-foot">
+                  <span className="muted">Tạo {fmtDate(user.created_at?.slice(0, 10))}</span>
+                  <div className="row-actions">
+                    {user.pending ? (
+                      <>
+                        <button className="btn btn-gold btn-sm" type="button" onClick={() => onAction({ type: 'approveUser', user })}><i className="fas fa-check" />Duyệt</button>
+                        <button className="btn btn-danger btn-sm" type="button" onClick={() => onAction({ type: 'rejectUser', user })}><i className="fas fa-xmark" />Từ chối</button>
+                      </>
+                    ) : isMe ? (
+                      <span className="chip">Bạn</span>
+                    ) : user.role === 'owner' ? (
+                      <span className="muted">Ngang quyền</span>
+                    ) : user.active ? (
+                      <>
+                        <button className="btn btn-outline btn-sm" type="button" onClick={() => onAction({ type: 'toggleUser', user })}><i className="fas fa-lock" />Khóa</button>
+                        <button className="btn btn-outline btn-sm" type="button" onClick={() => onOpen({ type: 'handover', targetUser: user })}><i className="fas fa-key" />Bàn giao</button>
+                      </>
+                    ) : (
+                      <button className="btn btn-outline btn-sm" type="button" onClick={() => onAction({ type: 'toggleUser', user })}><i className="fas fa-lock-open" />Mở khóa</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          }) : <div className="empty-note">Chưa có tài khoản</div>}
+        </div>
       </div>
     </section>
   );
@@ -341,7 +467,7 @@ export function TransparencyTab({ owners, settings, changes, users, auditRefresh
             style={{ minWidth: 170 }}
           />
         </CardToolbar>
-        <table className="scroll-wrap">
+        <table className="scroll-wrap desktop-only-table">
           <thead>
             <tr><th>Thời gian</th><th>Người thực hiện</th><th>Việc đã làm</th><th>Mã</th></tr>
           </thead>
@@ -361,6 +487,21 @@ export function TransparencyTab({ owners, settings, changes, users, auditRefresh
             )}
           </tbody>
         </table>
+        <div className="mobile-data-cards">
+          {auditRows.length ? auditRows.map((row) => (
+            <div className={`mcard${row.sensitive ? ' warn-border' : ''}`} key={`ma-${row.id}`}>
+              <div className="mcard-top">
+                <div className="mcard-title">
+                  <span>{row.actor}</span>
+                  {row.sensitive && <span className="chip warn">quan trọng</span>}
+                </div>
+                <span className="audit-hash">#{row.id} · {(row.hash || '').slice(0, 8)}</span>
+              </div>
+              <div className="mcard-desc">{row.text}</div>
+              <div className="mcard-meta">{fmtDateTime(row.at)}</div>
+            </div>
+          )) : <div className="empty-note">{auditLoading ? 'Đang tải nhật ký…' : 'Không có dòng nhật ký phù hợp'}</div>}
+        </div>
         {auditRows.length < auditTotal && (
           <div style={{ padding: '12px 18px', textAlign: 'center', borderTop: '1px solid var(--himo-border)' }}>
             <button className="btn btn-outline btn-sm" type="button" disabled={auditLoading} onClick={() => fetchAudit(auditRows.length, true)}>
