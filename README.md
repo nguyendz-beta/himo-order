@@ -23,34 +23,24 @@
 ```
 himo/
 ├── frontend/          mã nguồn giao diện React 18 + Vite (src/, index.html, vite.config.js)
-├── public/            bản build tĩnh của React (tự tạo khi chạy `npm run build`)
+├── public/            bản build tĩnh của React (sẵn sàng chạy ngay, build lại bằng `npm run build`)
 ├── src/               backend REST API + nghiệp vụ (app.js, services.js, accounts.js, ai.js, governance.js, mailer.js, db.js, importer.js, util.js)
-├── scripts/           CLI quản trị (create-user, list-users, reset-password, set-email, setup-mail, test-mail, encrypt-env, security-check, verify-audit, import, demo)
+├── scripts/           CLI quản trị (create-user, list-users, reset-password, set-email, setup-mail, test-mail, encrypt-env, security-check, verify-audit)
 ├── .env.example       mẫu cấu hình SMTP & Gemini AI (sao chép thành .env)
-├── data/2026-08.json  dữ liệu mẫu tháng 8 để demo & test
-├── test/              52+ unit & integration test (`npm test`)
-└── schema.sql         cấu trúc database SQLite + triggers + views
+└── schema.sql         cấu trúc database SQLite + triggers + views (tự khởi tạo data/himo.db khi chạy)
 ```
 
-## Chạy thử trong 10 giây
+## Chạy nhanh (Node.js ≥ 22.13)
+
+Backend dùng Node.js thuần (**zero dependencies**), bản build frontend đã có sẵn trong `public/`, chỉ cần 3 bước:
 
 ```bash
-npm run demo        # tạo data/demo.db + dữ liệu tháng 8 + 2 tài khoản mẫu, mở http://127.0.0.1:3000
-# Chủ shop : chu@himo.local (hoặc 0901000001) / demo-chu-123
-# Nhân viên: nv@himo.local  (hoặc 0901000002) / demo-nv-123
+cp .env.example .env                                                               # (tùy chọn) điền SMTP Gmail & GEMINI_API_KEY
+HIMO_PASSWORD='mat-khau-chu-shop' npm run create-user -- chu1 owner 1 chu1@gmail.com  # tạo tài khoản chủ shop đầu tiên
+npm start                                                                          # mở http://127.0.0.1:3000 (đăng nhập bằng chu1@gmail.com)
 ```
-Thử "Quên mật khẩu" với email `chu@himo.local`: khi chưa cấu hình SMTP, mã 6 số sẽ hiện ngay trong terminal đang chạy server.
-(`demo` chỉ để thử trên máy cá nhân — mật khẩu mẫu là công khai.)
 
-## Chạy thật
-
-```bash
-npm test                                   # 53 test, gồm đối chiếu số liệu tháng 8 với bảng gốc
-HIMO_PASSWORD='mat-khau-dai' npm run create-user -- chu1 owner 1 chu1@gmail.com   # owner_id 1 hoặc 2; email để đăng nhập và quên mật khẩu
-HIMO_PASSWORD='mat-khau-dai' npm run create-user -- nhanvien staff
-npm run seed                               # nhập tháng 8 (data/2026-08.json) để thử
-PORT=3000 npm start                        # web + API tại http://127.0.0.1:3000 (đăng nhập bằng tài khoản vừa tạo)
-```
+Khi chưa cấu hình SMTP trong `.env`, mã OTP 6 số (quên mật khẩu / đổi email / đổi mật khẩu) sẽ hiển thị trực tiếp trong terminal chạy server để tiện kiểm thử.
 
 ### Phát triển giao diện (React)
 
