@@ -2910,3 +2910,194 @@ input:-webkit-autofill:active {
   -webkit-text-fill-color: #26231F !important;
   caret-color: #26231F !important;
 }
+
+/* =====================================================================
+   VISUAL HIERARCHY & EMPHASIS POLISH (Light & Dark)
+   Inspired by Stripe, Linear & Boutique Warm Cream Dashboards
+   ===================================================================== */
+.topbar .titles h1 {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.panel,
+.card,
+.ledger-tape {
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.tape-item .val {
+  font-size: 27px;
+  font-weight: 700;
+}
+
+.tape-item .lbl {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Dark Mode subtle hero highlight on first KPI */
+.ledger-tape .tape-item:first-child {
+  position: relative;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.07) 0%, transparent 100%);
+  border-top-left-radius: var(--radius-m);
+}
+
+.ledger-tape .tape-item:first-child::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 16px;
+  right: 16px;
+  height: 2.5px;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, #FDE047, #F59E0B);
+}
+
+/* Light Mode — Editorial Warm Hierarchy & Pop */
+:root[data-theme="light"] .ledger-tape {
+  background: #FFFFFF;
+  border-color: #E7DFC8;
+  box-shadow: 0 2px 6px rgba(72, 58, 28, 0.04), 0 14px 32px rgba(72, 58, 28, 0.07);
+}
+
+:root[data-theme="light"] .ledger-tape .tape-item:first-child {
+  background: linear-gradient(180deg, #FFFBEF 0%, #FFF5C8 100%);
+}
+
+:root[data-theme="light"] .ledger-tape .tape-item:first-child::before {
+  height: 3px;
+  background: linear-gradient(90deg, #FACC15, #EAB308);
+}
+
+:root[data-theme="light"] .ledger-tape .tape-item:first-child .lbl {
+  color: #854D0E;
+}
+
+:root[data-theme="light"] .ledger-tape .tape-item:first-child .val {
+  color: #1F1B16;
+}
+
+:root[data-theme="light"] .panel {
+  box-shadow: 0 1px 3px rgba(72, 58, 28, 0.04), 0 8px 22px rgba(72, 58, 28, 0.05);
+}
+
+:root[data-theme="light"] .panel:hover {
+  border-color: #DFD5BA;
+  box-shadow: 0 2px 6px rgba(72, 58, 28, 0.05), 0 12px 28px rgba(72, 58, 28, 0.07);
+}
+
+:root[data-theme="light"] .today-chip {
+  background: #FFFFFF;
+  border-color: #E7DFC8;
+  color: #5C554B;
+  box-shadow: 0 1px 3px rgba(72, 58, 28, 0.04);
+}
+
+:root[data-theme="light"] .today-chip i {
+  color: #CA8A04;
+}
+
+:root[data-theme="light"] .user-chip {
+  background: #FFFFFF;
+  border-color: #E7DFC8;
+  box-shadow: 0 1px 3px rgba(72, 58, 28, 0.04);
+}
+
+:root[data-theme="light"] .user-chip:hover {
+  background: #FDFBF3;
+  border-color: #DFD2B0;
+}
+
+/* Tables: Stripe-style warm oatmeal header & gentle hover */
+:root[data-theme="light"] table thead th {
+  background: #FAF7EE;
+  color: #70695E;
+  border-bottom-color: #E7DFC8;
+  font-weight: 700;
+}
+
+:root[data-theme="light"] table tbody tr:hover {
+  background: #FDFBF4;
+}
+
+:root[data-theme="light"] .recent-order-row .ro-id {
+  background: #FFF6C4;
+  border-color: #EED46C;
+  color: #854D0E;
+  font-weight: 700;
+}
+
+:root[data-theme="light"] .vip-badge {
+  background: #FFF4BD;
+  border-color: #EAB308;
+  color: #854D0E;
+}
+
+:root[data-theme="light"] .rank-row:nth-child(1) .rank-num {
+  background: #FFF3B0;
+  border-color: #EAB308;
+  color: #854D0E;
+  font-weight: 800;
+}
+
+/* Filter / Period Switcher Active Pills */
+:root[data-theme="light"] .report-mode-btn.active,
+:root[data-theme="light"] .pill.active,
+:root[data-theme="light"] .filter-chip.active,
+:root[data-theme="light"] .dash-period-btn.active {
+  background: linear-gradient(180deg, #FFF7CC, #FDEFA8);
+  border-color: #EED46C;
+  color: #26231F;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(202, 138, 4, 0.14);
+}
+
+/* Primary Action Button Pop */
+:root[data-theme="light"] .btn-gold {
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+
+:root[data-theme="light"] .btn-gold:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(43, 40, 36, 0.22);
+}
+
+/* Crisp Pastel Status Badges on Light Mode */
+:root[data-theme="light"] .st-deposited {
+  background: #FFF7D6;
+  color: #854D0E;
+  border-color: #F3DC78;
+}
+
+:root[data-theme="light"] .st-ordered {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
+}
+
+:root[data-theme="light"] .st-shipping {
+  background: #F5F3FF;
+  color: #6D28D9;
+  border-color: #DDD6FE;
+}
+
+:root[data-theme="light"] .st-delivered {
+  background: #ECFDF5;
+  color: #047857;
+  border-color: #A7F3D0;
+}
+
+:root[data-theme="light"] .st-cancelled,
+:root[data-theme="light"] .st-abandoned {
+  background: #FEF2F2;
+  color: #B91C1C;
+  border-color: #FECACA;
+}
+
+/* Elevated AI FAB with warm golden sparkle */
+:root[data-theme="light"] .ai-fab:hover {
+  border-color: #EAB308;
+  box-shadow: 0 12px 30px rgba(180, 128, 12, 0.26);
+}
