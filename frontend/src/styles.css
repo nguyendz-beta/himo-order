@@ -2516,11 +2516,11 @@ input:-webkit-autofill:active {
   --himo-vip: #946B1A;
   --himo-vip-soft: #F6F0DC;
 
-  --himo-text-primary: #242321;
-  --himo-text-secondary: #524F4A;
-  --himo-text-muted: #7F7A72;
-  --himo-text-disabled: #ACA79E;
-  --himo-text-inverse: #FAFAF9;
+  --himo-text-primary: #0F0F10;
+  --himo-text-secondary: #1F1F22;
+  --himo-text-muted: #52525B;
+  --himo-text-disabled: #8A8A93;
+  --himo-text-inverse: #FFFFFF;
 
   --himo-revenue: #2D5D8E;
   --himo-expense: #A66024;
@@ -4546,4 +4546,81 @@ input:-webkit-autofill:active {
 :root[data-theme="light"] .quick-add-item.primary {
   background: #F7F4EA;
   border-color: #E0D5B6;
+}
+
+/* Crisp black text enforcement for Light Mode readability */
+:root[data-theme="light"] body,
+:root[data-theme="light"] td,
+:root[data-theme="light"] .mcard-desc,
+:root[data-theme="light"] .moc-items,
+:root[data-theme="light"] .legend-row,
+:root[data-theme="light"] .tax-row .k,
+:root[data-theme="light"] .form-group label,
+:root[data-theme="light"] .sidebar nav ul li a,
+:root[data-theme="light"] .btn-outline,
+:root[data-theme="light"] .today-chip,
+:root[data-theme="light"] .user-chip,
+:root[data-theme="light"] .chip-toggle,
+:root[data-theme="light"] .period-toggle .period-btn,
+:root[data-theme="light"] .pager-btn,
+:root[data-theme="light"] .ai-msg.ai .ai-msg-bubble {
+  color: #18181B;
+}
+
+:root[data-theme="light"] h1,
+:root[data-theme="light"] h2,
+:root[data-theme="light"] h3,
+:root[data-theme="light"] .topbar .titles h1,
+:root[data-theme="light"] .card-toolbar h2,
+:root[data-theme="light"] .panel h3,
+:root[data-theme="light"] .brand .name,
+:root[data-theme="light"] .mobile-brand-name,
+:root[data-theme="light"] .sidebar nav ul li a.active,
+:root[data-theme="light"] .tape-item .val,
+:root[data-theme="light"] .stat-pill .val,
+:root[data-theme="light"] .mini-card .val,
+:root[data-theme="light"] .rank-row .rname,
+:root[data-theme="light"] .rank-row .rank-val,
+:root[data-theme="light"] .recent-order-row .ro-name,
+:root[data-theme="light"] .recent-order-row .ro-amt,
+:root[data-theme="light"] .legend-row .amt,
+:root[data-theme="light"] .cust-cell .name,
+:root[data-theme="light"] td strong,
+:root[data-theme="light"] .tfoot-row td,
+:root[data-theme="light"] .mcard-title,
+:root[data-theme="light"] .mcard-amt,
+:root[data-theme="light"] .moc-cust,
+:root[data-theme="light"] .moc-code,
+:root[data-theme="light"] .moc-total,
+:root[data-theme="light"] .tax-row .v,
+:root[data-theme="light"] .tr-item .t,
+:root[data-theme="light"] .auth-title,
+:root[data-theme="light"] .auth-input input,
+:root[data-theme="light"] .search-box input,
+:root[data-theme="light"] select.filter,
+:root[data-theme="light"] select.sort-select,
+:root[data-theme="light"] .year-select,
+:root[data-theme="light"] .form-group input,
+:root[data-theme="light"] .form-group select,
+:root[data-theme="light"] .confirm-title,
+:root[data-theme="light"] .quick-add-item strong,
+:root[data-theme="light"] .ai-panel-title strong,
+:root[data-theme="light"] .ai-history-title,
+:root[data-theme="light"] .expense-total-chip strong {
+  color: #0F0F10;
+}
+
+:root[data-theme="light"] table thead th {
+  color: #27272A;
+}
+
+/* Preserve semantic profit/fund/danger values where appropriate */
+:root[data-theme="light"] .ledger-tape .tape-item:nth-child(3) .val {
+  color: #1F6F4A;
+}
+:root[data-theme="light"] .ledger-tape .tape-item:nth-child(4) .val {
+  color: #4C3D99;
+}
+:root[data-theme="light"] .tax-row.total .v {
+  color: #B91C1C;
 }
