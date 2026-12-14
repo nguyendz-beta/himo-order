@@ -840,6 +840,14 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
   const [selectedSheet, setSelectedSheet] = useState('__ALL__');
   const [parseError, setParseError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [progressText, setProgressText] = useState('');
+
+  const himoMonthlySheets = useMemo(
+    () => (parsedFile?.kind === 'xlsx' ? parsedFile.sheets.filter((s) => s.isHimoMonthly) : []),
+    [parsedFile],
+  );
+  const isHimoWorkbook = himoMonthlySheets.length > 0;
+  const isMultiMonthSelected = isHimoWorkbook && selectedSheet === '__ALL__' && himoMonthlySheets.length > 1;
 
   const preview = useMemo(() => {
     if (!parsedFile) return null;
@@ -848,13 +856,17 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
       const orders = Array.isArray(doc.orders) ? doc.orders : [];
       const expenses = Array.isArray(doc.expenses) ? doc.expenses : [];
       const withdrawals = Array.isArray(doc.withdrawals) ? doc.withdrawals : [];
+      const p = doc.period || period;
       return {
-        period: doc.period || period,
+        isHimoWorkbook: false,
+        period: p,
+        batches: (orders.length || expenses.length || withdrawals.length)
+          ? [{ period: p, sheetName: p, orders, expenses, withdrawals }]
+          : [],
         orders,
         expenses,
         withdrawals,
         warnings: [],
-        sheetSummary: [],
         totalRevenue: orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (Number(o.deposit) || 0) + (Number(o.balance) || 0), 0),
         totalExpense: expenses.reduce((s, e) => s + (Number(e.amount) || 0) + (Number(e.ship_fee) || 0), 0),
         totalWithdrawn: withdrawals.reduce((s, w) => s + (Number(w.amount) || 0), 0),
@@ -869,9 +881,16 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
     try {
       const res = await parseUploadedFile(file);
       setParsedFile(res);
-      setSelectedSheet('__ALL__');
-      if (res.kind === 'json' && res.json?.period && /^\d{4}-\d{2}$/.test(res.json.period)) {
-        setPeriod(res.json.period);
+      const monthly = res.kind === 'xlsx' ? res.sheets.filter((s) => s.isHimoMonthly) : [];
+      if (monthly.length > 0) {
+        // Default to the first monthly sheet (e.g. THÁNG 12) so client can test 1 month immediately or pick "Tất cả"
+        setSelectedSheet(monthly[0].name);
+        if (monthly[0].detectedPeriod) setPeriod(monthly[0].detectedPeriod);
+      } else {
+        setSelectedSheet('__ALL__');
+        if (res.kind === 'json' && res.json?.period && /^\d{4}-\d{2}$/.test(res.json.period)) {
+          setPeriod(res.json.period);
+        }
       }
     } catch (err) {
       setParsedFile(null);
@@ -879,55 +898,97 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
     }
   };
 
+  const handleSheetChange = (nextSheet) => {
+    setSelectedSheet(nextSheet);
+    if (nextSheet !== '__ALL__' && parsedFile?.sheets) {
+      const found = parsedFile.sheets.find((s) => s.name === nextSheet);
+      if (found?.detectedPeriod) setPeriod(found.detectedPeriod);
+    }
+  };
+
   const confirmImport = async () => {
     if (!preview) return;
+    const batches = (preview.batches || []).slice().sort((a, b) => a.period.localeCompare(b.period));
     const totalCount = preview.orders.length + preview.expenses.length + preview.withdrawals.length;
-    if (totalCount === 0) {
+    if (totalCount === 0 || batches.length === 0) {
       onNotify?.('Không tìm thấy đơn hàng hoặc khoản chi hợp lệ trong file', 'fa-triangle-exclamation');
       return;
     }
     setBusy(true);
+    setProgressText('');
     try {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      const source = `${parsedFile?.fileName || 'upload'}#${stamp}`;
-      const res = await api('POST', '/api/import/month', {
-        period: preview.period || period,
-        source,
-        orders: preview.orders,
-        expenses: preview.expenses,
-        withdrawals: preview.withdrawals,
-      });
-      const r = res.data;
-      onNotify?.(`Đã nhập ${r.orders} đơn hàng, ${r.expenses} khoản chi${r.withdrawals ? `, ${r.withdrawals} lần rút quỹ` : ''}`, 'fa-circle-check');
+      let sumOrders = 0;
+      let sumExpenses = 0;
+      let sumWithdrawals = 0;
+      for (let i = 0; i < batches.length; i += 1) {
+        const b = batches[i];
+        if (batches.length > 1) {
+          setProgressText(`Đang nhập ${b.sheetName || b.period} (${i + 1}/${batches.length})…`);
+        }
+        const source = `${parsedFile?.fileName || 'upload'}:${b.sheetName || b.period}#${stamp}`;
+        const res = await api('POST', '/api/import/month', {
+          period: b.period || period,
+          source,
+          orders: b.orders,
+          expenses: b.expenses,
+          withdrawals: b.withdrawals,
+        });
+        sumOrders += res.data.orders || 0;
+        sumExpenses += res.data.expenses || 0;
+        sumWithdrawals += res.data.withdrawals || 0;
+      }
+      const monthLabel = batches.length > 1 ? ` (${batches.length} tháng)` : ` · kỳ ${batches[0].period}`;
+      onNotify?.(`Đã nhập${monthLabel}: ${sumOrders} đơn hàng, ${sumExpenses} khoản chi${sumWithdrawals ? `, ${sumWithdrawals} lần rút quỹ` : ''}`, 'fa-circle-check');
       await onRefresh?.();
       onClose();
     } catch (err) {
       onNotify?.(err.message || 'Nhập dữ liệu thất bại', 'fa-triangle-exclamation');
     } finally {
       setBusy(false);
+      setProgressText('');
     }
   };
 
   const hasData = preview && (preview.orders.length > 0 || preview.expenses.length > 0 || preview.withdrawals.length > 0);
+  const netProfit = preview ? preview.totalRevenue - preview.totalExpense : 0;
+  const fundLeft = preview ? preview.totalRevenue - preview.totalWithdrawn : 0;
 
   return (
     <ModalShell onClose={onClose} wide>
       <h2>Nhập số liệu từ file Excel / CSV</h2>
       <div className="modal-sub">
-        Tải lên file <strong>.xlsx</strong>, <strong>.csv</strong> hoặc <strong>.json</strong> — hệ thống tự đọc cột, hiển thị bảng xem trước rồi mới lưu vào sổ.
+        Tải lên trực tiếp file <strong>BẢNG THU - CHI HIMO (.xlsx)</strong> hoặc file mẫu Excel/CSV — hệ thống tự đọc đơn hàng, bảng chi, rút cọc và cho xem trước trước khi lưu.
       </div>
 
       <div className="import-top-bar">
         <div className="form-group" style={{ marginBottom: 0, flex: '0 0 180px' }}>
           <label>Kỳ kế toán (Tháng)</label>
-          <input type="month" value={period} onChange={(e) => setPeriod(e.target.value || defaultPeriod)} />
+          {isMultiMonthSelected ? (
+            <input type="text" value="Tự theo từng sheet" disabled />
+          ) : (
+            <input type="month" value={period} onChange={(e) => setPeriod(e.target.value || defaultPeriod)} />
+          )}
         </div>
-        {parsedFile?.kind === 'xlsx' && parsedFile.sheets.length > 1 && (
-          <div className="form-group" style={{ marginBottom: 0, flex: '1 1 180px' }}>
-            <label>Trang tính (Sheet)</label>
-            <select value={selectedSheet} onChange={(e) => setSelectedSheet(e.target.value)}>
-              <option value="__ALL__">Tất cả ({parsedFile.sheets.length} sheet)</option>
-              {parsedFile.sheets.map((s) => <option key={s.name} value={s.name}>{s.name} ({s.rows.length} dòng)</option>)}
+        {parsedFile?.kind === 'xlsx' && (isHimoWorkbook ? himoMonthlySheets.length > 1 : parsedFile.sheets.length > 1) && (
+          <div className="form-group" style={{ marginBottom: 0, flex: '1 1 200px' }}>
+            <label>{isHimoWorkbook ? 'Chọn tháng cần nhập' : 'Trang tính (Sheet)'}</label>
+            <select value={selectedSheet} onChange={(e) => handleSheetChange(e.target.value)}>
+              {isHimoWorkbook ? (
+                <>
+                  {himoMonthlySheets.map((s) => (
+                    <option key={s.name} value={s.name}>
+                      {s.name.trim()}{s.detectedPeriod ? ` (${s.detectedPeriod})` : ''}
+                    </option>
+                  ))}
+                  <option value="__ALL__">Tất cả các tháng ({himoMonthlySheets.length} tháng)</option>
+                </>
+              ) : (
+                <>
+                  <option value="__ALL__">Tất cả ({parsedFile.sheets.length} sheet)</option>
+                  {parsedFile.sheets.map((s) => <option key={s.name} value={s.name}>{s.name} ({s.rows.length} dòng)</option>)}
+                </>
+              )}
             </select>
           </div>
         )}
@@ -968,7 +1029,7 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
           {parsedFile ? `Đã chọn: ${parsedFile.fileName}` : 'Bấm để chọn file hoặc kéo thả vào đây'}
         </div>
         <div className="import-dz-sub">
-          Hỗ trợ file Excel (.xlsx), CSV (.csv) xuất từ Google Sheets/Excel hoặc JSON · Tự nhận diện tên cột tiếng Việt
+          Hỗ trợ trực tiếp file BẢNG THU - CHI HIMO (.xlsx nhiều tháng), file mẫu .xlsx, .csv hoặc .json · Hoạt động trên cả điện thoại
         </div>
       </label>
 
@@ -980,21 +1041,40 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
 
       {preview && (
         <>
-          <div className="import-summary-grid">
+          {preview.isHimoWorkbook && (
+            <div className="import-detect-banner">
+              <i className="fas fa-circle-check" />
+              <div>
+                <strong>Đã nhận diện đúng mẫu BẢNG THU - CHI HIMO</strong>
+                <span>
+                  {preview.batches.length > 1
+                    ? `Đang chọn nhập cả ${preview.batches.length} tháng (tự bỏ qua trang tổng hợp TỔNG / KHÁCH VIP / GHI CHÚ).`
+                    : `Đang chọn ${preview.batches[0]?.sheetName || selectedSheet} · Kỳ ${preview.period}. Đổi tháng khác hoặc chọn "Tất cả các tháng" ở ô phía trên.`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="import-summary-grid four">
             <div className="import-stat">
-              <span>Đơn hàng đọc được</span>
-              <strong className="num">{preview.orders.length} đơn</strong>
-              <small className="num">DT {money(preview.totalRevenue)}</small>
+              <span>Đơn hàng · Doanh thu</span>
+              <strong className="num">{money(preview.totalRevenue)}</strong>
+              <small className="num">{preview.orders.length} đơn hàng</small>
             </div>
             <div className="import-stat">
-              <span>Khoản chi đọc được</span>
-              <strong className="num">{preview.expenses.length} khoản</strong>
-              <small className="num">Chi {money(preview.totalExpense)}</small>
+              <span>Bảng chi · Tổng chi</span>
+              <strong className="num">{money(preview.totalExpense)}</strong>
+              <small className="num">{preview.expenses.length} khoản chi (gồm ship)</small>
             </div>
             <div className="import-stat">
-              <span>Lần rút quỹ</span>
-              <strong className="num">{preview.withdrawals.length} lần</strong>
-              <small className="num">Rút {money(preview.totalWithdrawn)}</small>
+              <span>Lợi nhuận ước tính</span>
+              <strong className={`num ${netProfit >= 0 ? 'pos' : 'neg'}`}>{money(netProfit)}</strong>
+              <small className="num">DT − Chi phí</small>
+            </div>
+            <div className="import-stat">
+              <span>Rút cọc · Còn quỹ</span>
+              <strong className="num">{money(fundLeft)}</strong>
+              <small className="num">{preview.withdrawals.length} lần rút ({money(preview.totalWithdrawn)})</small>
             </div>
           </div>
 
@@ -1014,13 +1094,44 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
             </div>
           )}
 
+          {preview.batches.length > 1 && (
+            <div className="import-preview-block">
+              <div className="import-preview-head">Tổng hợp theo từng tháng ({preview.batches.length} tháng sẽ được nhập)</div>
+              <div className="import-preview-scroll">
+                <table className="import-preview-table">
+                  <thead>
+                    <tr><th>Tháng</th><th>Kỳ</th><th className="num">Đơn</th><th className="num">Doanh thu</th><th className="num">Chi phí</th><th className="num">Lợi nhuận</th><th className="num">Rút cọc</th></tr>
+                  </thead>
+                  <tbody>
+                    {preview.batches.map((b) => {
+                      const rev = b.orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.deposit + o.balance, 0);
+                      const exp = b.expenses.reduce((s, e) => s + e.amount + (e.ship_fee || 0), 0);
+                      const wd = b.withdrawals.reduce((s, w) => s + w.amount, 0);
+                      return (
+                        <tr key={`${b.sheetName}-${b.period}`}>
+                          <td><strong>{b.sheetName}</strong></td>
+                          <td>{b.period}</td>
+                          <td className="num">{b.orders.length}</td>
+                          <td className="num">{money(rev)}</td>
+                          <td className="num">{money(exp)}</td>
+                          <td className="num">{money(rev - exp)}</td>
+                          <td className="num">{money(wd)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {preview.orders.length > 0 && (
             <div className="import-preview-block">
               <div className="import-preview-head">Xem trước Đơn hàng ({preview.orders.length} đơn{preview.orders.length > 15 ? ', hiện 15 dòng đầu' : ''})</div>
               <div className="import-preview-scroll">
                 <table className="import-preview-table">
                   <thead>
-                    <tr><th>#</th><th>Ngày</th><th>Khách hàng</th><th>Sản phẩm</th><th>Cọc</th><th>COD</th><th>Giá vốn</th><th>Trạng thái</th></tr>
+                    <tr><th>#</th><th>Ngày</th><th>Khách hàng</th><th>Sản phẩm</th><th>Cọc</th><th>COD</th><th>Trạng thái</th></tr>
                   </thead>
                   <tbody>
                     {preview.orders.slice(0, 15).map((o, idx) => (
@@ -1031,7 +1142,6 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
                         <td className="wrap">{o.items?.map((it) => `${it.description}${it.quantity > 1 ? ` ×${it.quantity}` : ''}`).join(', ')}</td>
                         <td className="num">{money(o.deposit)}</td>
                         <td className="num">{money(o.balance)}</td>
-                        <td className="num">{o.cost_amount != null ? money(o.cost_amount) : '—'}</td>
                         <td><span className={`stamp ${(STATUS[o.status] || STATUS.deposited).cls}`}>{(STATUS[o.status] || STATUS.deposited).label}</span></td>
                       </tr>
                     ))}
@@ -1071,7 +1181,11 @@ function ImportModal({ onClose, onNotify, onRefresh }) {
         <button className="btn btn-outline" type="button" disabled={busy} onClick={onClose}>Đóng</button>
         <button className="btn btn-gold" type="button" disabled={busy || !hasData} onClick={confirmImport}>
           <i className={`fas ${busy ? 'fa-spinner fa-spin' : 'fa-file-import'}`} />
-          {busy ? 'Đang nhập dữ liệu…' : hasData ? `Xác nhận nhập (${preview.orders.length} đơn · ${preview.expenses.length} chi)` : 'Xác nhận nhập'}
+          {busy
+            ? (progressText || 'Đang nhập dữ liệu…')
+            : hasData
+              ? `Xác nhận nhập (${preview.orders.length} đơn · ${preview.expenses.length} chi${preview.withdrawals.length ? ` · ${preview.withdrawals.length} rút` : ''})`
+              : 'Xác nhận nhập'}
         </button>
       </div>
     </ModalShell>

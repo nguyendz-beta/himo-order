@@ -1,6 +1,8 @@
 // Pure-JS Excel (.xlsx), CSV & JSON importer for HIMO Order (zero external dependencies).
-// Reads .xlsx via ZIP central directory + native DecompressionStream('deflate-raw') + XML DOMParser,
-// maps flexible Vietnamese headers to HIMO orders / expenses / withdrawals, and generates a ready-to-use .xlsx template.
+// Supports BOTH:
+//   1. Native HIMO "BẢNG THU - CHI 2026" multi-month workbooks (THÁNG 1..THÁNG 12 with merged cells,
+//      BẢNG CHI + RÚT CỌC + SỐ ĐƠN HÀNG TRONG THÁNG all on one sheet — exact đồng match!)
+//   2. Standard flat Excel / CSV / JSON tables and the 3-sheet HIMO template (Don_hang / Bang_chi / Rut_quy).
 
 import { normalizeVN, todayISO } from './utils.js';
 import { downloadXlsx, S_STYLE } from './xlsxExport.js';
@@ -20,7 +22,6 @@ export async function unzipEntries(arrayBuffer) {
   const u8 = new Uint8Array(arrayBuffer);
   const dv = new DataView(arrayBuffer);
 
-  // Find End of Central Directory (EOCD) signature 0x06054b50 from end
   let eocdOffset = -1;
   const minPos = Math.max(0, u8.length - 65557);
   for (let i = u8.length - 22; i >= minPos; i -= 1) {
@@ -65,13 +66,17 @@ export async function unzipEntries(arrayBuffer) {
   return files;
 }
 
-function colLettersToIndex(ref) {
-  const letters = (ref || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+function colLettersToIndex(letters) {
+  const s = (letters || '').replace(/[^A-Za-z]/g, '').toUpperCase();
   let n = 0;
-  for (let i = 0; i < letters.length; i += 1) {
-    n = n * 26 + (letters.charCodeAt(i) - 64);
-  }
+  for (let i = 0; i < s.length; i += 1) n = n * 26 + (s.charCodeAt(i) - 64);
   return Math.max(0, n - 1);
+}
+
+function parseCellRef(ref) {
+  const m = /^([A-Za-z]+)(\d+)$/.exec((ref || '').trim());
+  if (!m) return null;
+  return { c: colLettersToIndex(m[1]), r: Number(m[2]) - 1 };
 }
 
 function parseXml(bytes) {
@@ -91,7 +96,7 @@ function byLocalName(parent, tag) {
 export async function readXlsxSheets(arrayBuffer) {
   const files = await unzipEntries(arrayBuffer);
 
-  // 1. Shared strings table
+  // 1. Shared strings
   const shared = [];
   const ssBytes = files.get('xl/sharedStrings.xml');
   if (ssBytes) {
@@ -102,7 +107,7 @@ export async function readXlsxSheets(arrayBuffer) {
     }
   }
 
-  // 2. Workbook relationships (rId -> target path)
+  // 2. Workbook relationships
   const relMap = new Map();
   const relsBytes = files.get('xl/_rels/workbook.xml.rels');
   if (relsBytes) {
@@ -115,7 +120,7 @@ export async function readXlsxSheets(arrayBuffer) {
     }
   }
 
-  // 3. Sheet list from workbook.xml
+  // 3. Sheet list
   const sheetDefs = [];
   const wbBytes = files.get('xl/workbook.xml');
   if (wbBytes) {
@@ -127,7 +132,6 @@ export async function readXlsxSheets(arrayBuffer) {
       sheetDefs.push({ name, target });
     }
   }
-
   if (!sheetDefs.length) {
     for (const key of [...files.keys()].sort()) {
       if (/^xl\/worksheets\/sheet\d+\.xml$/i.test(key)) {
@@ -136,22 +140,28 @@ export async function readXlsxSheets(arrayBuffer) {
     }
   }
 
-  // 4. Parse each worksheet to 2D array of cell values
+  // 4. Parse each worksheet preserving exact 0-based row indices & expanding vertical merges
   const sheets = [];
   for (const def of sheetDefs) {
     const bytes = files.get(def.target);
     if (!bytes) continue;
     const doc = parseXml(bytes);
-    const rows = [];
+    const grid = [];
+
     for (const rowEl of byLocalName(doc, 'row')) {
-      const row = [];
+      const rAttr = Number(rowEl.getAttribute('r'));
+      const rIdx = Number.isFinite(rAttr) && rAttr > 0 ? rAttr - 1 : grid.length;
+      if (!grid[rIdx]) grid[rIdx] = [];
       let fallbackCol = 0;
+
       for (const cell of byLocalName(rowEl, 'c')) {
         const ref = cell.getAttribute('r');
-        const colIdx = ref ? colLettersToIndex(ref) : fallbackCol;
-        fallbackCol = colIdx + 1;
+        const parsed = ref ? parseCellRef(ref) : null;
+        const cIdx = parsed ? parsed.c : fallbackCol;
+        fallbackCol = cIdx + 1;
         const type = cell.getAttribute('t') || '';
         let val = '';
+
         if (type === 's') {
           const vEl = byLocalName(cell, 'v')[0];
           const idx = Number(vEl?.textContent);
@@ -166,13 +176,41 @@ export async function readXlsxSheets(arrayBuffer) {
           const vEl = byLocalName(cell, 'v')[0];
           val = vEl ? vEl.textContent : '';
         }
-        row[colIdx] = typeof val === 'string' ? val.trim() : val;
-      }
-      if (row.some((cell) => cell !== undefined && String(cell).trim() !== '')) {
-        rows.push(row.map((cell) => (cell === undefined ? '' : cell)));
+        grid[rIdx][cIdx] = typeof val === 'string' ? val.trim() : val;
       }
     }
-    sheets.push({ name: def.name, rows });
+
+    // Expand vertical single-column merges (e.g. B64:B68 dates, C5:C8 categories, O8:O12 withdrawal dates, D78:D79 IG)
+    // WITHOUT duplicating horizontal title banners (like A1:Q1 or A56:D56)
+    for (const mc of byLocalName(doc, 'mergeCell')) {
+      const ref = mc.getAttribute('ref') || '';
+      const [fromStr, toStr] = ref.split(':');
+      const a = parseCellRef(fromStr);
+      const b = parseCellRef(toStr);
+      if (!a || !b) continue;
+      if (a.c === b.c && b.r > a.r) {
+        const topVal = grid[a.r]?.[a.c];
+        if (topVal !== undefined && String(topVal).trim() !== '') {
+          for (let r = a.r + 1; r <= b.r; r += 1) {
+            if (!grid[r]) grid[r] = [];
+            if (grid[r][a.c] === undefined || String(grid[r][a.c]).trim() === '') {
+              grid[r][a.c] = topVal;
+            }
+          }
+        }
+      }
+    }
+
+    // Normalize sparse grid rows
+    const normalizedGrid = grid.map((row) => (row ? row.map((c) => (c === undefined ? '' : c)) : []));
+    const nonEmptyRows = normalizedGrid.filter((row) => row.some((c) => String(c).trim() !== ''));
+    sheets.push({
+      name: def.name,
+      rows: nonEmptyRows,
+      grid: normalizedGrid,
+      detectedPeriod: detectSheetPeriod(def.name, normalizedGrid),
+      isHimoMonthly: isHimoMonthlySheet(normalizedGrid),
+    });
   }
   return sheets;
 }
@@ -221,58 +259,91 @@ export function parseCsvText(rawText) {
   return rows;
 }
 
-// ---------- Value normalizers (Date, Money, Phone, Status) ----------
+// ---------- Value Normalizers ----------
+function clip(val, max) {
+  const s = String(val || '').trim();
+  return s.length > max ? s.slice(0, max) : s;
+}
+
+function clampIsoDate(yearNum, monthNum, dayNum) {
+  const y = Math.min(2099, Math.max(2000, Math.trunc(yearNum)));
+  const m = Math.min(12, Math.max(1, Math.trunc(monthNum)));
+  const maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const d = Math.min(maxDay, Math.max(1, Math.trunc(dayNum)));
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 export function parseMoneyCell(val) {
   if (val == null || val === '') return 0;
   if (typeof val === 'number' && Number.isFinite(val)) return Math.round(val);
   let s = String(val).trim().toLowerCase();
-  if (!s || s === '-' || s === '—') return 0;
-  // Support shorthand like "450k" or "1.2tr"
+  if (!s || s === '-' || s === '—' || s === 'false' || s === 'true') return 0;
   const kMatch = /^(-?\d+(?:[.,]\d+)?)\s*k\b/.exec(s);
   if (kMatch) return Math.round(Number(kMatch[1].replace(',', '.')) * 1000);
   const trMatch = /^(-?\d+(?:[.,]\d+)?)\s*(?:tr|m)\b/.exec(s);
   if (trMatch) return Math.round(Number(trMatch[1].replace(',', '.')) * 1_000_000);
-  // Strip currency & spaces
-  s = s.replace(/vnd|vnđ|đ|₫|\s/g, '');
-  // Standard numeric string with decimal .00 from Excel (e.g. "1750000" or "1750000.0")
-  if (/^-?\d+\.\d{1,2}$/.test(s)) return Math.round(Number(s));
-  // Vietnamese thousand separators (dots or commas)
+  s = s.replace(/vnd|vnđ|đ|₫|\*|\s/g, '');
+  // Plain JS/Excel float or scientific notation (e.g. "330000.0", "24224226.000000004", "1.5e6")
+  // Note: avoid confusing Vietnamese thousand-grouped "1.500" (exactly 3 digits after single dot) with float 1.5!
+  if (/^-?\d+\.\d+$/.test(s) && !/^-?\d{1,3}\.\d{3}$/.test(s)) {
+    const num = Number(s);
+    if (Number.isFinite(num)) return Math.round(num);
+  }
+  if (/^-?\d+(?:\.\d+)?e[+-]?\d+$/i.test(s)) {
+    const num = Number(s);
+    if (Number.isFinite(num)) return Math.round(num);
+  }
   const digits = s.replace(/[^0-9-]/g, '');
   const n = Number(digits);
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
 export function parseDateCell(val, fallbackPeriod) {
-  const year = (fallbackPeriod || todayISO().slice(0, 7)).slice(0, 4);
-  const month = (fallbackPeriod || todayISO().slice(0, 7)).slice(5, 7);
-  if (val == null || val === '') return `${year}-${month}-01`;
+  const fb = fallbackPeriod || todayISO().slice(0, 7);
+  const year = Number(fb.slice(0, 4)) || new Date().getFullYear();
+  if (val == null || val === '') return null;
   const str = String(val).trim();
-  if (!str) return `${year}-${month}-01`;
+  if (!str) return null;
 
-  // Excel serial date number (e.g., 46365 -> 2026-12-09)
+  // Excel serial date (e.g. 46365 or 46365.0 -> 2026-12-09)
   if (/^\d{5}(?:\.\d+)?$/.test(str)) {
     const serial = Math.floor(Number(str));
     if (serial >= 35000 && serial <= 65000) {
-      const utcMs = (serial - 25569) * 86_400_000;
-      const d = new Date(utcMs);
-      if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+      const d = new Date((serial - 25569) * 86_400_000);
+      if (!Number.isNaN(d.getTime())) {
+        let yNum = d.getUTCFullYear();
+        if (yNum < 2020 || yNum > 2035) yNum = year;
+        return clampIsoDate(yNum, d.getUTCMonth() + 1, d.getUTCDate());
+      }
     }
   }
 
-  // ISO YYYY-MM-DD or YYYY/MM/DD
-  let m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(str);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-
-  // Vietnamese DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
-  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(str);
-  if (m) {
-    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
-    return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  // Typo like "12/312026" -> 12/03/2026
+  const typoM = /^(\d{1,2})\/(\d{1,2})(20\d{2})$/.exec(str);
+  if (typoM) {
+    return clampIsoDate(Number(typoM[3]), Number(typoM[2]), Number(typoM[1]));
   }
 
-  // Short DD/MM (fills year from selected period)
+  // ISO YYYY-MM-DD
+  let m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(str);
+  if (m) {
+    const yNum = Number(m[1]);
+    return clampIsoDate(yNum >= 2020 && yNum <= 2035 ? yNum : year, Number(m[2]), Number(m[3]));
+  }
+
+  // Vietnamese DD/MM/YYYY (also catches typos like 01/10/12026 or 30/09/3036)
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,5})$/.exec(str);
+  if (m) {
+    const yRaw = m[3].length === 2 ? Number(`20${m[3]}`) : Number(m[3]);
+    const safeY = yRaw >= 2020 && yRaw <= 2035 ? yRaw : year;
+    return clampIsoDate(safeY, Number(m[2]), Number(m[1]));
+  }
+
+  // Short DD/MM
   m = /^(\d{1,2})[/.-](\d{1,2})$/.exec(str);
-  if (m) return `${year}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if (m) {
+    return clampIsoDate(year, Number(m[2]), Number(m[1]));
+  }
 
   return null;
 }
@@ -297,12 +368,315 @@ function parseStatusCell(val) {
   return null;
 }
 
-function isSummaryRow(row) {
-  const joined = normalizeVN(row.slice(0, 4).join(' '));
-  return /^(tong|tong cong|cong|total|sum)\b/.test(joined.trim());
+function mapHimoExpenseCategory(rawName) {
+  const raw = String(rawName || '').trim();
+  const s = normalizeVN(raw);
+  if (!s) return { category: 'Khác', description: 'Chi phí' };
+  if (s.includes('mua hang') || s.includes('coc hang') || s.includes('dat hang') || s.includes('coc ao') || s.includes('coc jellycat') || s.includes('dat charm') || s.includes('tai nghe') || s.includes('may film') || s.includes('card coc')) {
+    return { category: 'Cọc hàng', description: raw };
+  }
+  if (s.includes('chay qc') || s.includes('quang cao') || s === 'qc') {
+    return { category: 'Chạy QC', description: raw };
+  }
+  if (s.includes('freeship')) {
+    return { category: 'Freeship cho khách', description: raw };
+  }
+  if (s.includes('cho hang') || s.includes('cho don') || s.includes('can') || s.includes('ship') || s.includes('van chuyen')) {
+    return { category: 'Vận chuyển về kho', description: raw };
+  }
+  if (s.includes('hop') || s.includes('goi') || s.includes('thiep') || s.includes('postcard') || s.includes('chong soc') || s.includes('keo') || s.includes('ghim') || s.includes('gim') || s.includes('tui bong') || s.includes('tui boc') || s.includes('giay dan')) {
+    return { category: 'Đóng gói', description: raw };
+  }
+  if (s.includes('thue')) {
+    return { category: 'Thuế', description: raw };
+  }
+  return { category: 'Khác', description: raw };
 }
 
-// ---------- Header Matching Dictionaries ----------
+function detectSheetPeriod(sheetName, grid) {
+  const mMonth = /thang\s*(\d{1,2})/i.exec(normalizeVN(sheetName || ''));
+  if (!mMonth) return null;
+  const mm = String(Math.min(12, Math.max(1, Number(mMonth[1])))).padStart(2, '0');
+  // Detect year from title row 1 ("BẢNG THU - CHI 2026") or fallback to current year
+  let year = todayISO().slice(0, 4);
+  for (let r = 0; r < Math.min(grid.length, 4); r += 1) {
+    const line = (grid[r] || []).join(' ');
+    const ym = /\b(20\d{2})\b/.exec(line);
+    if (ym) { year = ym[1]; break; }
+  }
+  return `${year}-${mm}`;
+}
+
+function isHimoMonthlySheet(grid) {
+  // Detect the signature layout: "BẢNG CHI" near top AND "SỐ ĐƠN HÀNG TRONG THÁNG" or "TÊN KHÁCH" + "ĐÃ CỌC" below
+  let hasBangChi = false;
+  let hasOrderSection = false;
+  for (let r = 0; r < Math.min(grid.length, 90); r += 1) {
+    const line = normalizeVN((grid[r] || []).join(' | '));
+    if (r < 8 && line.includes('bang chi') && line.includes('bang thu')) hasBangChi = true;
+    if (line.includes('so don hang trong thang') || (line.includes('ten khach') && line.includes('da coc') && line.includes('san pham'))) {
+      hasOrderSection = true;
+    }
+  }
+  return hasBangChi && hasOrderSection;
+}
+
+function isSummaryRow(row) {
+  const joined = normalizeVN(row.slice(0, 4).join(' '));
+  return /^(tong|tong cong|cong|total|sum|tien loi)\b/.test(joined.trim());
+}
+
+// ---------- Parser #1: Native HIMO "BẢNG THU - CHI 2026" Monthly Sheet ----------
+function parseHimoMonthlySheet(sheet, periodOverride, warnings) {
+  const grid = sheet.grid || sheet.rows;
+  const period = periodOverride || sheet.detectedPeriod || todayISO().slice(0, 7);
+  const sheetName = sheet.name;
+  const expenses = [];
+  const withdrawals = [];
+  const orders = [];
+
+  // Locate BẢNG CHI total row (boundary of top section) and Orders header row
+  let topEndRow = grid.length;
+  let ordersHeaderRow = -1;
+  let withdrawCol = -1;
+  let withdrawDateCol = -1;
+
+  for (let r = 0; r < grid.length; r += 1) {
+    const row = grid[r] || [];
+    const firstCell = normalizeVN(String(row[0] || ''));
+    const fullLine = normalizeVN(row.join(' | '));
+
+    if (r < 6 && withdrawCol < 0) {
+      for (let c = 10; c < row.length; c += 1) {
+        const cn = normalizeVN(String(row[c] || ''));
+        if (cn.includes('rut coc')) {
+          withdrawCol = c;
+          withdrawDateCol = Math.max(0, c - 1);
+          break;
+        }
+      }
+    }
+
+    if (r > 4 && topEndRow === grid.length && (firstCell === 'tong' || firstCell.startsWith('tong '))) {
+      topEndRow = r;
+    }
+
+    if (ordersHeaderRow < 0 && fullLine.includes('ten khach') && fullLine.includes('da coc') && fullLine.includes('san pham')) {
+      ordersHeaderRow = r;
+      if (topEndRow === grid.length) topEndRow = Math.max(4, r - 2);
+    }
+  }
+
+  // A) Parse BẢNG CHI (rows 4 .. topEndRow - 1, cols A..F)
+  // Find expense header row (contains CÁC MỤC + SỐ TIỀN)
+  let expHeaderRow = 3;
+  let expDateCol = 1;
+  let expCatCol = 2;
+  let expQtyCol = 3;
+  let expAmtCol = 4;
+  let expShipCol = 5;
+  for (let r = 0; r < Math.min(8, topEndRow); r += 1) {
+    const row = grid[r] || [];
+    const leftNorm = row.slice(0, 7).map((x) => normalizeVN(String(x || '')));
+    if (leftNorm.some((x) => x.includes('cac muc')) && leftNorm.some((x) => x.includes('so tien'))) {
+      expHeaderRow = r;
+      leftNorm.forEach((h, c) => {
+        if (h.includes('ngay')) expDateCol = c;
+        else if (h.includes('cac muc')) expCatCol = c;
+        else if (h.includes('so luong')) expQtyCol = c;
+        else if (h.includes('so tien')) expAmtCol = c;
+        else if (h.includes('ship')) expShipCol = c;
+      });
+      break;
+    }
+  }
+
+  let lastExpDate = `${period}-01`;
+  for (let r = expHeaderRow + 1; r < topEndRow; r += 1) {
+    const row = grid[r] || [];
+    if (isSummaryRow(row)) break;
+    const amount = parseMoneyCell(row[expAmtCol]);
+    const ship_fee = parseMoneyCell(row[expShipCol]);
+    if (amount + ship_fee <= 0) continue;
+
+    const parsedDate = parseDateCell(row[expDateCol], period);
+    if (parsedDate) lastExpDate = parsedDate;
+    const rawCat = String(row[expCatCol] || '').trim();
+    const { category, description } = mapHimoExpenseCategory(rawCat);
+    const quantity = Math.max(1, parseInt(String(row[expQtyCol] || '1'), 10) || 1);
+
+    expenses.push({
+      date: lastExpDate,
+      period,
+      category,
+      description: clip(description, 300),
+      quantity,
+      amount: Math.max(0, amount),
+      ship_fee: Math.max(0, ship_fee),
+    });
+  }
+
+  // B) Parse RÚT CỌC (rows expHeaderRow + 1 .. ordersHeaderRow - 1, cols O/P or R/S)
+  if (withdrawCol >= 0) {
+    let lastWdDate = `${period}-01`;
+    const wdStop = ordersHeaderRow > 0 ? ordersHeaderRow - 1 : topEndRow + 1;
+    for (let r = expHeaderRow + 1; r < wdStop; r += 1) {
+      const row = grid[r] || [];
+      const amt = parseMoneyCell(row[withdrawCol]);
+      if (amt <= 0) continue;
+      const parsedDate = parseDateCell(row[withdrawDateCol], period);
+      if (parsedDate) lastWdDate = parsedDate;
+      withdrawals.push({
+        date: lastWdDate,
+        order: null, // Rút tổng hợp theo ngày, khớp chính xác số dư "CÒN TRONG QUỸ"
+        amount: amt,
+        kind: 'deposit',
+        note: `Rút cọc từ bảng ${sheetName.trim()}`,
+      });
+    }
+  }
+
+  // C) Parse SỐ ĐƠN HÀNG TRONG THÁNG (rows ordersHeaderRow + 1 .. end)
+  if (ordersHeaderRow >= 0) {
+    const hdr = (grid[ordersHeaderRow] || []).map((x) => normalizeVN(String(x || '')));
+    const colOf = (...keys) => hdr.findIndex((h) => keys.some((k) => h === k || h.includes(k)));
+    const cStt = colOf('stt');
+    const cDate = colOf('ngay');
+    const cName = colOf('ten khach');
+    const cIg = colOf('ten ig', 'ig');
+    const cProd = colOf('san pham');
+    const cDep = colOf('da coc');
+    const cBal = colOf('khach can tra', 'con lai');
+    const cTot = colOf('tong tien san pham', 'tong tien');
+    const cPhone = colOf('sdt', 'dien thoai');
+    const cMvd = colOf('mvd', 'ma van don');
+    const cWh = colOf('ngay nhap kho');
+    const cAddr = colOf('dia chi');
+    const cQty = colOf('so luong');
+    const cStatus = colOf('tinh trang');
+    const cPaid = colOf('da nhan du');
+    const cNote = colOf('ghi chu');
+
+    let lastOrderDate = `${period}-01`;
+    let seq = 1;
+
+    for (let r = ordersHeaderRow + 1; r < grid.length; r += 1) {
+      const row = grid[r] || [];
+      const custName = cName >= 0 ? String(row[cName] || '').trim() : '';
+      const igRaw = cIg >= 0 ? clip(String(row[cIg] || '').replace(/\s+/g, '').replace(/^@+/, ''), 60) : '';
+      const prodRaw = cProd >= 0 ? String(row[cProd] || '').trim() : '';
+      let deposit = cDep >= 0 ? Math.max(0, parseMoneyCell(row[cDep])) : 0;
+      let balance = cBal >= 0 ? Math.max(0, parseMoneyCell(row[cBal])) : 0;
+      const totalCol = cTot >= 0 ? Math.max(0, parseMoneyCell(row[cTot])) : 0;
+
+      if (!custName && !igRaw && !prodRaw) continue;
+      if (deposit === 0 && balance === 0 && totalCol > 0) deposit = totalCol;
+      else if (balance === 0 && totalCol > deposit) balance = totalCol - deposit;
+
+      if (deposit + balance <= 0) {
+        warnings.push(`[${sheetName.trim()} · dòng ${r + 1}] Bỏ qua "${custName || igRaw || prodRaw}" vì tổng tiền = 0`);
+        continue;
+      }
+
+      const parsedDate = cDate >= 0 ? parseDateCell(row[cDate], period) : null;
+      if (parsedDate) lastOrderDate = parsedDate;
+
+      const phone = cPhone >= 0 ? cleanPhone(row[cPhone]) : '';
+      const address = cAddr >= 0 ? String(row[cAddr] || '').trim() : '';
+      const note = cNote >= 0 ? String(row[cNote] || '').trim() : '';
+      const statusText = cStatus >= 0 ? String(row[cStatus] || '').trim() : '';
+      const paidVal = cPaid >= 0 ? String(row[cPaid] || '').trim().toUpperCase() : '';
+      const receivedInFull = paidVal === 'TRUE' || paidVal === '1' || balance === 0;
+
+      // Determine status smartly (check note for "bỏ cọc"/"hủy" first!)
+      let status = parseStatusCell(note) || parseStatusCell(statusText);
+      if (!status) {
+        status = receivedInFull ? 'delivered' : 'deposited';
+      } else if (status === 'ordered' && receivedInFull) {
+        // Keep 'delivered' if fully paid on historical months, or keep 'ordered' if still active
+        status = 'delivered';
+      }
+
+      // Parse tracking codes & warehouse date across BOTH MVĐ (M) and NGÀY NHẬP KHO (N)
+      // because some sheets put tracking numbers in col N or swapped M/N!
+      const tracking = [];
+      let warehouseDate = undefined;
+      const candidateCols = [cMvd, cWh].filter((c) => c >= 0);
+      for (const cIdx of candidateCols) {
+        const raw = String(row[cIdx] || '').trim();
+        if (!raw) continue;
+        const lines = raw.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+        for (const line of lines) {
+          const maybeDate = parseDateCell(line, period);
+          if (maybeDate && /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(line)) {
+            if (!warehouseDate) warehouseDate = maybeDate;
+            continue;
+          }
+          // Extract tracking tokens (e.g. YT0000000000001, SF0000000000002, separated by - or space)
+          const tokens = line.split(/[\s,;/-]+/).map((t) => t.trim()).filter((t) => /^[A-Za-z]{0,4}\d{10,}$/.test(t));
+          for (const tk of tokens) {
+            if (!tracking.some((x) => x.tracking_no === tk)) {
+              tracking.push({ leg: 'cn_domestic', tracking_no: tk });
+            }
+          }
+        }
+      }
+
+      // Split multiline product description cleanly into items
+      const itemLines = prodRaw
+        .split(/[\r\n]+/)
+        .map((l) => clip(l.replace(/^[-•*]\s*/, '').trim(), 300))
+        .filter(Boolean);
+      const qtyTotal = cQty >= 0 ? Math.max(1, parseInt(String(row[cQty] || '1'), 10) || 1) : 1;
+      const items = itemLines.length
+        ? itemLines.map((desc) => ({ description: desc, quantity: itemLines.length === 1 ? qtyTotal : 1 }))
+        : [{ description: 'Sản phẩm order', quantity: qtyTotal }];
+
+      // Handle "ship <Người nhận>" customer naming convention in HIMO sheets
+      let fullName = clip(custName || (igRaw ? `@${igRaw}` : 'Khách lẻ'), 120);
+      let recipientName;
+      if (/^ship\s+/i.test(fullName)) {
+        recipientName = clip(fullName.replace(/^ship\s+/i, '').trim(), 120);
+        fullName = clip(igRaw ? `@${igRaw}` : recipientName, 120);
+      }
+
+      const safeAddress = address ? clip(address, 400) : '';
+      const safeNote = note ? clip(note, 500) : '';
+      const canAttachTracking = status !== 'cancelled' && status !== 'abandoned';
+      const safeTracking = canAttachTracking
+        ? tracking.map((t) => ({ ...t, tracking_no: clip(t.tracking_no, 80) }))
+        : [];
+
+      const sttRaw = cStt >= 0 ? String(row[cStt] || '').trim() : '';
+      const orderNum = /^\d+$/.test(sttRaw) ? Number(sttRaw) : seq;
+
+      orders.push({
+        n: orderNum,
+        date: lastOrderDate,
+        customer: {
+          full_name: fullName,
+          ...(igRaw ? { ig_handle: igRaw } : {}),
+          ...(phone ? { phone } : {}),
+        },
+        items,
+        deposit,
+        balance,
+        ...(safeAddress ? { address: safeAddress } : {}),
+        ...(recipientName ? { recipient_name: recipientName } : {}),
+        ...(warehouseDate ? { warehouse_received_on: warehouseDate } : {}),
+        ...(safeNote ? { note: safeNote } : {}),
+        status,
+        received_in_full: receivedInFull,
+        ...(safeTracking.length ? { tracking: safeTracking } : {}),
+      });
+      seq += 1;
+    }
+  }
+
+  return { period, orders, expenses, withdrawals };
+}
+
+// ---------- Parser #2: Standard Flat Excel / CSV Tables (HIMO Template or Generic) ----------
 const ORDER_COLS = {
   n: ['stt', 'so tt', 'no', 'ma don'],
   date: ['ngay dat', 'ngay', 'date', 'order date', 'ngay tao'],
@@ -319,7 +693,7 @@ const ORDER_COLS = {
   recipient: ['nguoi nhan', 'ten nguoi nhan', 'recipient'],
   tracking: ['mvd', 'ma van don', 'van don', 'tracking'],
   status: ['tinh trang', 'trang thai', 'status'],
-  paid: ['da thu du', 'thu du', 'thanh toan du', 'paid'],
+  paid: ['da thu du', 'da nhan du', 'thu du', 'thanh toan du', 'paid'],
   note: ['ghi chu', 'note', 'luu y'],
 };
 
@@ -343,7 +717,6 @@ const WITHDRAW_COLS = {
 function matchHeaderRow(rows, colMap, requiredGroups) {
   const maxScan = Math.min(rows.length, 15);
   let best = null;
-
   for (let r = 0; r < maxScan; r += 1) {
     const row = rows[r];
     const mapping = {};
@@ -361,9 +734,7 @@ function matchHeaderRow(rows, colMap, requiredGroups) {
       }
     }
     const meetsReq = requiredGroups.every((group) => group.some((f) => mapping[f] !== undefined));
-    if (meetsReq && (!best || hits > best.hits)) {
-      best = { headerRow: r, mapping, hits };
-    }
+    if (meetsReq && (!best || hits > best.hits)) best = { headerRow: r, mapping, hits };
   }
   return best;
 }
@@ -393,13 +764,9 @@ function parseOrdersFromRows(rows, defaultPeriod, warnings, sheetName) {
     const hasCost = String(costRaw ?? '').trim() !== '';
     const costAmount = hasCost ? parseMoneyCell(costRaw) : null;
 
-    if (deposit === 0 && balance === 0 && totalCol > 0) {
-      deposit = totalCol;
-    } else if (balance === 0 && totalCol > deposit) {
-      balance = totalCol - deposit;
-    }
+    if (deposit === 0 && balance === 0 && totalCol > 0) deposit = totalCol;
+    else if (balance === 0 && totalCol > deposit) balance = totalCol - deposit;
 
-    // Ignore empty filler lines or non-order rows
     if (!custName && !igRaw && !itemDesc) continue;
     if (deposit + balance <= 0) {
       warnings.push(`[${sheetName} · dòng ${r + 1}] Bỏ qua "${custName || itemDesc}" vì tổng tiền = 0`);
@@ -407,17 +774,13 @@ function parseOrdersFromRows(rows, defaultPeriod, warnings, sheetName) {
     }
 
     const rawDate = mapping.date !== undefined ? row[mapping.date] : '';
-    const date = parseDateCell(rawDate, defaultPeriod);
-    if (!date) {
-      warnings.push(`[${sheetName} · dòng ${r + 1}] Ngày "${rawDate}" không hợp lệ, đã dùng ngày đầu kỳ ${defaultPeriod}-01`);
-    }
-
+    const date = parseDateCell(rawDate, defaultPeriod) || `${defaultPeriod}-01`;
     const qty = mapping.qty !== undefined ? Math.max(1, parseInt(String(row[mapping.qty] || '1'), 10) || 1) : 1;
     const parsedStatus = mapping.status !== undefined ? parseStatusCell(row[mapping.status]) : null;
     const paidText = mapping.paid !== undefined ? normalizeVN(String(row[mapping.paid] || '')) : '';
     const explicitPaid = paidText ? ['co', 'yes', 'true', '1', 'du', 'roi', 'x', 'ok'].some((k) => paidText.includes(k)) : null;
 
-    const status = parsedStatus || (balance === 0 ? 'deposited' : 'deposited');
+    const status = parsedStatus || 'deposited';
     const receivedInFull = explicitPaid !== null ? explicitPaid : (status === 'delivered' || balance === 0);
 
     const trackingRaw = mapping.tracking !== undefined ? String(row[mapping.tracking] || '').trim() : '';
@@ -431,7 +794,7 @@ function parseOrdersFromRows(rows, defaultPeriod, warnings, sheetName) {
 
     orders.push({
       n: orderNum,
-      date: date || `${defaultPeriod}-01`,
+      date,
       customer: {
         full_name: custName || (igRaw ? `@${igRaw}` : 'Khách lẻ'),
         ...(igRaw ? { ig_handle: igRaw } : {}),
@@ -459,7 +822,6 @@ function parseExpensesFromRows(rows, defaultPeriod, warnings, sheetName) {
 
   const { headerRow, mapping } = found;
   const expenses = [];
-
   for (let r = headerRow + 1; r < rows.length; r += 1) {
     const row = rows[r];
     if (!row || row.every((c) => String(c || '').trim() === '')) continue;
@@ -474,29 +836,18 @@ function parseExpensesFromRows(rows, defaultPeriod, warnings, sheetName) {
     if (!category && !description) continue;
     if (amount + ship_fee <= 0) continue;
 
-    const rawDate = mapping.date !== undefined ? row[mapping.date] : '';
-    const date = parseDateCell(rawDate, defaultPeriod) || `${defaultPeriod}-01`;
-
-    expenses.push({
-      date,
-      period: defaultPeriod,
-      category: category || 'Khác',
-      description: description || category || 'Chi phí',
-      quantity,
-      amount,
-      ship_fee,
-    });
+    const date = parseDateCell(mapping.date !== undefined ? row[mapping.date] : '', defaultPeriod) || `${defaultPeriod}-01`;
+    expenses.push({ date, period: defaultPeriod, category: category || 'Khác', description: description || category || 'Chi phí', quantity, amount, ship_fee });
   }
   return expenses;
 }
 
-function parseWithdrawalsFromRows(rows, defaultPeriod, warnings, sheetName) {
+function parseWithdrawalsFromRows(rows, defaultPeriod) {
   const found = matchHeaderRow(rows, WITHDRAW_COLS, [['date'], ['amount']]);
   if (!found) return [];
 
   const { headerRow, mapping } = found;
   const withdrawals = [];
-
   for (let r = headerRow + 1; r < rows.length; r += 1) {
     const row = rows[r];
     if (!row || row.every((c) => String(c || '').trim() === '')) continue;
@@ -505,26 +856,63 @@ function parseWithdrawalsFromRows(rows, defaultPeriod, warnings, sheetName) {
     const amount = mapping.amount !== undefined ? parseMoneyCell(row[mapping.amount]) : 0;
     if (amount <= 0) continue;
 
-    const rawDate = mapping.date !== undefined ? row[mapping.date] : '';
-    const date = parseDateCell(rawDate, defaultPeriod) || `${defaultPeriod}-01`;
+    const date = parseDateCell(mapping.date !== undefined ? row[mapping.date] : '', defaultPeriod) || `${defaultPeriod}-01`;
     const orderRaw = mapping.order !== undefined ? String(row[mapping.order] || '').trim() : '';
     const order = /^\d+$/.test(orderRaw) ? Number(orderRaw) : null;
     const kindRaw = normalizeVN(mapping.kind !== undefined ? String(row[mapping.kind] || '') : '');
     const kind = kindRaw.includes('cod') || kindRaw.includes('balance') ? 'balance' : kindRaw.includes('khac') || kindRaw.includes('other') ? 'other' : 'deposit';
     const note = mapping.note !== undefined ? String(row[mapping.note] || '').trim() || undefined : undefined;
-
     withdrawals.push({ date, order, amount, kind, note });
   }
   return withdrawals;
 }
 
+// Returns array of period batches (1 batch for single-month/template, or up to 12 batches if importing all monthly sheets)
 export function extractHimoImportData(sheets, defaultPeriod, selectedSheet = '__ALL__') {
   const warnings = [];
+  const himoMonthlySheets = sheets.filter((s) => s.isHimoMonthly);
+
+  // Case 1: Native HIMO "BẢNG THU - CHI" workbook!
+  if (himoMonthlySheets.length > 0) {
+    const targets = selectedSheet === '__ALL__'
+      ? himoMonthlySheets
+      : sheets.filter((s) => s.name === selectedSheet && s.isHimoMonthly);
+
+    const batches = [];
+    for (const sh of targets) {
+      // If user picked a single sheet, honor manual period override if they changed it, else use sheet's detectedPeriod
+      const batchPeriod = targets.length === 1 ? (defaultPeriod || sh.detectedPeriod) : (sh.detectedPeriod || defaultPeriod);
+      const parsed = parseHimoMonthlySheet(sh, batchPeriod, warnings);
+      if (parsed.orders.length || parsed.expenses.length || parsed.withdrawals.length) {
+        batches.push({ ...parsed, sheetName: sh.name.trim() });
+      }
+    }
+
+    const orders = batches.flatMap((b) => b.orders);
+    const expenses = batches.flatMap((b) => b.expenses);
+    const withdrawals = batches.flatMap((b) => b.withdrawals);
+    const totalRevenue = orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.deposit + o.balance, 0);
+    const totalExpense = expenses.reduce((s, e) => s + e.amount + (e.ship_fee || 0), 0);
+    const totalWithdrawn = withdrawals.reduce((s, w) => s + w.amount, 0);
+
+    return {
+      isHimoWorkbook: true,
+      period: batches.length === 1 ? batches[0].period : defaultPeriod,
+      batches,
+      orders,
+      expenses,
+      withdrawals,
+      warnings,
+      totalRevenue,
+      totalExpense,
+      totalWithdrawn,
+    };
+  }
+
+  // Case 2: Standard flat Excel / 3-sheet HIMO Template / CSV
   let orders = [];
   let expenses = [];
   let withdrawals = [];
-  const sheetSummary = [];
-
   const targetSheets = selectedSheet === '__ALL__'
     ? sheets
     : sheets.filter((s) => s.name === selectedSheet);
@@ -536,36 +924,21 @@ export function extractHimoImportData(sheets, defaultPeriod, selectedSheet = '__
     let shWithdrawals = [];
 
     if (nameNorm.includes('rut') || nameNorm.includes('withdraw') || nameNorm.includes('quy')) {
-      shWithdrawals = parseWithdrawalsFromRows(sh.rows, defaultPeriod, warnings, sh.name);
+      shWithdrawals = parseWithdrawalsFromRows(sh.rows, defaultPeriod);
     } else if (nameNorm.includes('chi') || nameNorm.includes('expense')) {
       shExpenses = parseExpensesFromRows(sh.rows, defaultPeriod, warnings, sh.name);
     } else if (nameNorm.includes('don') || nameNorm.includes('order') || nameNorm.includes('thu')) {
       shOrders = parseOrdersFromRows(sh.rows, defaultPeriod, warnings, sh.name);
     } else {
-      // Auto-detect by column signature
       shOrders = parseOrdersFromRows(sh.rows, defaultPeriod, warnings, sh.name);
-      if (!shOrders.length) {
-        shExpenses = parseExpensesFromRows(sh.rows, defaultPeriod, warnings, sh.name);
-      }
-      if (!shOrders.length && !shExpenses.length) {
-        shWithdrawals = parseWithdrawalsFromRows(sh.rows, defaultPeriod, warnings, sh.name);
-      }
+      if (!shOrders.length) shExpenses = parseExpensesFromRows(sh.rows, defaultPeriod, warnings, sh.name);
+      if (!shOrders.length && !shExpenses.length) shWithdrawals = parseWithdrawalsFromRows(sh.rows, defaultPeriod);
     }
-
     orders = orders.concat(shOrders);
     expenses = expenses.concat(shExpenses);
     withdrawals = withdrawals.concat(shWithdrawals);
-    if (shOrders.length || shExpenses.length || shWithdrawals.length) {
-      sheetSummary.push({
-        name: sh.name,
-        orders: shOrders.length,
-        expenses: shExpenses.length,
-        withdrawals: shWithdrawals.length,
-      });
-    }
   }
 
-  // Re-index order numbers uniquely if combining multiple sheets
   const seenN = new Set();
   orders.forEach((o, idx) => {
     if (seenN.has(o.n)) o.n = idx + 1;
@@ -577,12 +950,15 @@ export function extractHimoImportData(sheets, defaultPeriod, selectedSheet = '__
   const totalWithdrawn = withdrawals.reduce((s, w) => s + w.amount, 0);
 
   return {
+    isHimoWorkbook: false,
     period: defaultPeriod,
+    batches: (orders.length || expenses.length || withdrawals.length)
+      ? [{ period: defaultPeriod, sheetName: selectedSheet === '__ALL__' ? defaultPeriod : selectedSheet, orders, expenses, withdrawals }]
+      : [],
     orders,
     expenses,
     withdrawals,
     warnings,
-    sheetSummary,
     totalRevenue,
     totalExpense,
     totalWithdrawn,
@@ -594,31 +970,18 @@ export async function parseUploadedFile(file) {
   if (lower.endsWith('.json')) {
     const text = await file.text();
     const json = JSON.parse(text);
-    return {
-      kind: 'json',
-      fileName: file.name,
-      json,
-      sheets: [],
-    };
+    return { kind: 'json', fileName: file.name, json, sheets: [] };
   }
   if (lower.endsWith('.csv') || lower.endsWith('.tsv') || lower.endsWith('.txt')) {
     const text = await file.text();
     const rows = parseCsvText(text);
-    return {
-      kind: 'csv',
-      fileName: file.name,
-      sheets: [{ name: file.name.replace(/\.[^.]+$/, ''), rows }],
-    };
+    return { kind: 'csv', fileName: file.name, sheets: [{ name: file.name.replace(/\.[^.]+$/, ''), rows, grid: rows, isHimoMonthly: false, detectedPeriod: null }] };
   }
   if (lower.endsWith('.xlsx')) {
     const buf = await file.arrayBuffer();
     const sheets = await readXlsxSheets(buf);
     if (!sheets.length) throw new Error('Không tìm thấy trang tính (sheet) nào trong file Excel');
-    return {
-      kind: 'xlsx',
-      fileName: file.name,
-      sheets,
-    };
+    return { kind: 'xlsx', fileName: file.name, sheets };
   }
   throw new Error('Chỉ hỗ trợ file .xlsx (Excel), .csv hoặc .json');
 }
