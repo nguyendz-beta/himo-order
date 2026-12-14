@@ -22,6 +22,7 @@ export function importMonth(db, user, doc, source) {
         period,
         deposit_amount: o.deposit,
         balance_amount: o.balance ?? 0,
+        ...(o.cost_amount != null || o.cost != null ? { cost_amount: o.cost_amount ?? o.cost } : {}),
         items: o.items,
         recipient_name: o.recipient_name,
         recipient_phone: o.recipient_phone ?? o.customer?.phone,
@@ -30,7 +31,7 @@ export function importMonth(db, user, doc, source) {
         warehouse_received_on: o.warehouse_received_on,
         note: o.note,
         status: o.status ?? 'delivered',
-        deposit_received: true,
+        deposit_received: o.deposit_received !== false,
         balance_received: o.received_in_full !== false,
         balance_paid_on: o.balance_paid_on,
       }, { import: true });

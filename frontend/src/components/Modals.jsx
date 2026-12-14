@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { compressProductImage, fmtDate, fmtNumber, isClosed, LEG, MIN_PASSWORD, money, parseMoney, PAY_KIND, PAY_METHOD, STATUS, STATUS_BUTTONS, todayISO, TRANSITIONS, WD_KIND } from '../utils.js';
+import { downloadImportTemplate, extractHimoImportData, parseUploadedFile } from '../xlsxImport.js';
 
 function ModalShell({ children, onClose, wide = false }) {
   return (
@@ -832,6 +833,251 @@ export function ConfirmDialog({ dialog, onClose }) {
   );
 }
 
+function ImportModal({ onClose, onNotify, onRefresh }) {
+  const defaultPeriod = todayISO().slice(0, 7);
+  const [period, setPeriod] = useState(defaultPeriod);
+  const [parsedFile, setParsedFile] = useState(null);
+  const [selectedSheet, setSelectedSheet] = useState('__ALL__');
+  const [parseError, setParseError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const preview = useMemo(() => {
+    if (!parsedFile) return null;
+    if (parsedFile.kind === 'json') {
+      const doc = parsedFile.json || {};
+      const orders = Array.isArray(doc.orders) ? doc.orders : [];
+      const expenses = Array.isArray(doc.expenses) ? doc.expenses : [];
+      const withdrawals = Array.isArray(doc.withdrawals) ? doc.withdrawals : [];
+      return {
+        period: doc.period || period,
+        orders,
+        expenses,
+        withdrawals,
+        warnings: [],
+        sheetSummary: [],
+        totalRevenue: orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (Number(o.deposit) || 0) + (Number(o.balance) || 0), 0),
+        totalExpense: expenses.reduce((s, e) => s + (Number(e.amount) || 0) + (Number(e.ship_fee) || 0), 0),
+        totalWithdrawn: withdrawals.reduce((s, w) => s + (Number(w.amount) || 0), 0),
+      };
+    }
+    return extractHimoImportData(parsedFile.sheets, period, selectedSheet);
+  }, [parsedFile, period, selectedSheet]);
+
+  const handleFile = async (file) => {
+    if (!file) return;
+    setParseError('');
+    try {
+      const res = await parseUploadedFile(file);
+      setParsedFile(res);
+      setSelectedSheet('__ALL__');
+      if (res.kind === 'json' && res.json?.period && /^\d{4}-\d{2}$/.test(res.json.period)) {
+        setPeriod(res.json.period);
+      }
+    } catch (err) {
+      setParsedFile(null);
+      setParseError(err.message || 'Không đọc được file này');
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!preview) return;
+    const totalCount = preview.orders.length + preview.expenses.length + preview.withdrawals.length;
+    if (totalCount === 0) {
+      onNotify?.('Không tìm thấy đơn hàng hoặc khoản chi hợp lệ trong file', 'fa-triangle-exclamation');
+      return;
+    }
+    setBusy(true);
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const source = `${parsedFile?.fileName || 'upload'}#${stamp}`;
+      const res = await api('POST', '/api/import/month', {
+        period: preview.period || period,
+        source,
+        orders: preview.orders,
+        expenses: preview.expenses,
+        withdrawals: preview.withdrawals,
+      });
+      const r = res.data;
+      onNotify?.(`Đã nhập ${r.orders} đơn hàng, ${r.expenses} khoản chi${r.withdrawals ? `, ${r.withdrawals} lần rút quỹ` : ''}`, 'fa-circle-check');
+      await onRefresh?.();
+      onClose();
+    } catch (err) {
+      onNotify?.(err.message || 'Nhập dữ liệu thất bại', 'fa-triangle-exclamation');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const hasData = preview && (preview.orders.length > 0 || preview.expenses.length > 0 || preview.withdrawals.length > 0);
+
+  return (
+    <ModalShell onClose={onClose} wide>
+      <h2>Nhập số liệu từ file Excel / CSV</h2>
+      <div className="modal-sub">
+        Tải lên file <strong>.xlsx</strong>, <strong>.csv</strong> hoặc <strong>.json</strong> — hệ thống tự đọc cột, hiển thị bảng xem trước rồi mới lưu vào sổ.
+      </div>
+
+      <div className="import-top-bar">
+        <div className="form-group" style={{ marginBottom: 0, flex: '0 0 180px' }}>
+          <label>Kỳ kế toán (Tháng)</label>
+          <input type="month" value={period} onChange={(e) => setPeriod(e.target.value || defaultPeriod)} />
+        </div>
+        {parsedFile?.kind === 'xlsx' && parsedFile.sheets.length > 1 && (
+          <div className="form-group" style={{ marginBottom: 0, flex: '1 1 180px' }}>
+            <label>Trang tính (Sheet)</label>
+            <select value={selectedSheet} onChange={(e) => setSelectedSheet(e.target.value)}>
+              <option value="__ALL__">Tất cả ({parsedFile.sheets.length} sheet)</option>
+              {parsedFile.sheets.map((s) => <option key={s.name} value={s.name}>{s.name} ({s.rows.length} dòng)</option>)}
+            </select>
+          </div>
+        )}
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          style={{ marginLeft: 'auto', alignSelf: 'flex-end', minHeight: 40 }}
+          onClick={() => {
+            downloadImportTemplate(period);
+            onNotify?.('Đã tải file Excel mẫu chuẩn HIMO', 'fa-file-excel');
+          }}
+        >
+          <i className="fas fa-file-excel" />Tải file Excel mẫu
+        </button>
+      </div>
+
+      <label
+        className="import-dropzone"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const f = e.dataTransfer?.files?.[0];
+          if (f) handleFile(f);
+        }}
+      >
+        <input
+          type="file"
+          accept=".xlsx,.csv,.tsv,.json"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) handleFile(f);
+          }}
+        />
+        <i className="fas fa-cloud-arrow-up import-dz-ico" />
+        <div className="import-dz-title">
+          {parsedFile ? `Đã chọn: ${parsedFile.fileName}` : 'Bấm để chọn file hoặc kéo thả vào đây'}
+        </div>
+        <div className="import-dz-sub">
+          Hỗ trợ file Excel (.xlsx), CSV (.csv) xuất từ Google Sheets/Excel hoặc JSON · Tự nhận diện tên cột tiếng Việt
+        </div>
+      </label>
+
+      {parseError && (
+        <div className="import-warn-box err">
+          <i className="fas fa-triangle-exclamation" /> {parseError}
+        </div>
+      )}
+
+      {preview && (
+        <>
+          <div className="import-summary-grid">
+            <div className="import-stat">
+              <span>Đơn hàng đọc được</span>
+              <strong className="num">{preview.orders.length} đơn</strong>
+              <small className="num">DT {money(preview.totalRevenue)}</small>
+            </div>
+            <div className="import-stat">
+              <span>Khoản chi đọc được</span>
+              <strong className="num">{preview.expenses.length} khoản</strong>
+              <small className="num">Chi {money(preview.totalExpense)}</small>
+            </div>
+            <div className="import-stat">
+              <span>Lần rút quỹ</span>
+              <strong className="num">{preview.withdrawals.length} lần</strong>
+              <small className="num">Rút {money(preview.totalWithdrawn)}</small>
+            </div>
+          </div>
+
+          {!hasData && (
+            <div className="import-warn-box">
+              <i className="fas fa-circle-info" /> Chưa nhận diện được dòng đơn hàng/chi phí nào. Hãy bấm <strong>Tải file Excel mẫu</strong> ở trên để xem tên cột chuẩn (Ngày đặt, Tên khách, Sản phẩm, Đã cọc, Còn lại…).
+            </div>
+          )}
+
+          {preview.warnings.length > 0 && (
+            <div className="import-warn-box">
+              <strong>Lưu ý khi đọc file ({preview.warnings.length}):</strong>
+              <ul>
+                {preview.warnings.slice(0, 6).map((w, i) => <li key={i}>{w}</li>)}
+                {preview.warnings.length > 6 && <li>…và {preview.warnings.length - 6} lưu ý khác</li>}
+              </ul>
+            </div>
+          )}
+
+          {preview.orders.length > 0 && (
+            <div className="import-preview-block">
+              <div className="import-preview-head">Xem trước Đơn hàng ({preview.orders.length} đơn{preview.orders.length > 15 ? ', hiện 15 dòng đầu' : ''})</div>
+              <div className="import-preview-scroll">
+                <table className="import-preview-table">
+                  <thead>
+                    <tr><th>#</th><th>Ngày</th><th>Khách hàng</th><th>Sản phẩm</th><th>Cọc</th><th>COD</th><th>Giá vốn</th><th>Trạng thái</th></tr>
+                  </thead>
+                  <tbody>
+                    {preview.orders.slice(0, 15).map((o, idx) => (
+                      <tr key={idx}>
+                        <td>{o.n}</td>
+                        <td>{fmtDate(o.date)}</td>
+                        <td><strong>{o.customer?.full_name}</strong>{o.customer?.ig_handle ? <div className="muted">@{o.customer.ig_handle}</div> : null}</td>
+                        <td className="wrap">{o.items?.map((it) => `${it.description}${it.quantity > 1 ? ` ×${it.quantity}` : ''}`).join(', ')}</td>
+                        <td className="num">{money(o.deposit)}</td>
+                        <td className="num">{money(o.balance)}</td>
+                        <td className="num">{o.cost_amount != null ? money(o.cost_amount) : '—'}</td>
+                        <td><span className={`stamp ${(STATUS[o.status] || STATUS.deposited).cls}`}>{(STATUS[o.status] || STATUS.deposited).label}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {preview.expenses.length > 0 && (
+            <div className="import-preview-block">
+              <div className="import-preview-head">Xem trước Bảng chi ({preview.expenses.length} khoản{preview.expenses.length > 15 ? ', hiện 15 dòng đầu' : ''})</div>
+              <div className="import-preview-scroll">
+                <table className="import-preview-table">
+                  <thead>
+                    <tr><th>Ngày</th><th>Khoản mục</th><th>Diễn giải</th><th>Số tiền</th><th>Ship</th></tr>
+                  </thead>
+                  <tbody>
+                    {preview.expenses.slice(0, 15).map((e, idx) => (
+                      <tr key={idx}>
+                        <td>{fmtDate(e.date)}</td>
+                        <td><span className="chip">{e.category}</span></td>
+                        <td className="wrap">{e.description}</td>
+                        <td className="num">{money(e.amount)}</td>
+                        <td className="num">{e.ship_fee ? money(e.ship_fee) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      <div className="btn-group">
+        <button className="btn btn-outline" type="button" disabled={busy} onClick={onClose}>Đóng</button>
+        <button className="btn btn-gold" type="button" disabled={busy || !hasData} onClick={confirmImport}>
+          <i className={`fas ${busy ? 'fa-spinner fa-spin' : 'fa-file-import'}`} />
+          {busy ? 'Đang nhập dữ liệu…' : hasData ? `Xác nhận nhập (${preview.orders.length} đơn · ${preview.expenses.length} chi)` : 'Xác nhận nhập'}
+        </button>
+      </div>
+    </ModalShell>
+  );
+}
+
 export default function Modals({ modal, ...props }) {
   if (!modal) return null;
   if (modal.type === 'order') return <OrderModal customers={props.customers} onClose={props.onClose} onNotify={props.onNotify} onSubmit={(values) => props.onSubmit({ type: 'createOrder', values })} />;
@@ -839,6 +1085,7 @@ export default function Modals({ modal, ...props }) {
   if (modal.type === 'password') return <PasswordModal user={props.user} onClose={props.onClose} onOpen={props.onOpen} onNotify={props.onNotify} />;
   if (modal.type === 'email') return <EmailModal user={props.user} users={props.users} isOwner={props.isOwner} onClose={props.onClose} onOpen={props.onOpen} onNotify={props.onNotify} onRefresh={props.onRefresh} />;
   if (modal.type === 'emailRecovery') return <EmailRecoveryModal onClose={props.onClose} onNotify={props.onNotify} onRefresh={props.onRefresh} />;
+  if (modal.type === 'import') return <ImportModal onClose={props.onClose} onNotify={props.onNotify} onRefresh={props.onRefresh} />;
   if (modal.type === 'quickAdd') {
     return (
       <ModalShell onClose={props.onClose}>
@@ -867,13 +1114,22 @@ export default function Modals({ modal, ...props }) {
             </div>
           </button>
           {props.isOwner && (
-            <button type="button" className="quick-add-item" onClick={() => props.onOpen({ type: 'withdraw' })}>
-              <div className="qa-ico fund"><i className="fas fa-hand-holding-dollar" /></div>
-              <div>
-                <strong>Rút quỹ nhanh</strong>
-                <span>Ghi nhận lần rút tiền khỏi quỹ shop</span>
-              </div>
-            </button>
+            <>
+              <button type="button" className="quick-add-item" onClick={() => props.onOpen({ type: 'withdraw' })}>
+                <div className="qa-ico fund"><i className="fas fa-hand-holding-dollar" /></div>
+                <div>
+                  <strong>Rút quỹ nhanh</strong>
+                  <span>Ghi nhận lần rút tiền khỏi quỹ shop</span>
+                </div>
+              </button>
+              <button type="button" className="quick-add-item" onClick={() => props.onOpen({ type: 'import' })}>
+                <div className="qa-ico info"><i className="fas fa-file-import" /></div>
+                <div>
+                  <strong>Nhập từ file Excel / CSV</strong>
+                  <span>Tải báo cáo lên để tự đọc và điền số liệu hàng loạt</span>
+                </div>
+              </button>
+            </>
           )}
         </div>
         <div className="btn-group">

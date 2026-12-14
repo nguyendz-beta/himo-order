@@ -17,57 +17,37 @@ export const money = (value) => {
   return `${sign}${Math.abs(num).toLocaleString('vi-VN').replace(/,/g, '.')}vnd`;
 };
 
-export const fmtDate = (value) => (value && typeof value === 'string' && value.length >= 10
+export const fmtDate = (value) => (value
   ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}`
   : '—');
 
 export const fmtDateTime = (value) => {
   if (!value) return '—';
-  const s = String(value);
-  const d = new Date(s.includes('T') ? s : `${s.replace(' ', 'T')}Z`);
-  if (Number.isNaN(d.getTime())) return s;
-  try {
-    return d.toLocaleString('vi-VN', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    const vn = new Date(d.getTime() + 7 * 3600_000);
-    return `${String(vn.getUTCDate()).padStart(2, '0')}/${String(vn.getUTCMonth() + 1).padStart(2, '0')}/${vn.getUTCFullYear()} ${String(vn.getUTCHours()).padStart(2, '0')}:${String(vn.getUTCMinutes()).padStart(2, '0')}`;
-  }
+  const d = new Date(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 };
 
-// Luôn trả về YYYY-MM-DD theo giờ Việt Nam (UTC+7), không phụ thuộc locale en-CA trên Safari/WebView di động
-export const todayISO = () => {
-  const vn = new Date(Date.now() + 7 * 3600_000);
-  return vn.toISOString().slice(0, 10);
-};
+export const todayISO = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+}).format(new Date());
 
 export const addDays = (iso, amount) => {
-  const safeIso = /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? iso : todayISO();
-  const date = new Date(`${safeIso}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return todayISO();
+  const date = new Date(`${iso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + amount);
   return date.toISOString().slice(0, 10);
 };
 
-export const daysBetween = (from, to) => {
-  const a = Date.parse(from);
-  const b = Date.parse(to);
-  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
-  return Math.round((b - a) / 86400000);
-};
+export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 
-export const mondayOf = (iso) => {
-  const safeIso = /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? iso : todayISO();
-  const d = new Date(`${safeIso}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return todayISO();
-  return addDays(safeIso, -((d.getUTCDay() + 6) % 7));
-};
+export const mondayOf = (iso) => addDays(iso, -((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7));
 
 export const pad2 = (value) => String(value).padStart(2, '0');
 export const yearOf = (period) => String(period || '').slice(0, 4);

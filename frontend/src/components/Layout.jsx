@@ -30,13 +30,9 @@ const PAGE_META = {
 };
 
 function todayLabel() {
-  try {
-    return new Date().toLocaleDateString('vi-VN', {
-      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-    });
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
+  return new Date().toLocaleDateString('vi-VN', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+  });
 }
 
 export function Sidebar({ isOwner, tab, onTab, mobileOpen, onCloseMobile, onLogout, pendingCount, approvalCount, owners }) {
